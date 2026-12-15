@@ -15,12 +15,12 @@ Ask which language the project uses if it is not obvious from the codebase.
 
 - **TypeScript** (Node ≥ 18, ethers v6, ESM). The package is **not on the npm registry**, so `npm install @to-nexus/bridge-sdk` fails. Build a tarball:
   ```bash
-  git clone --branch v0.1.2 https://github.com/to-nexus/bridge-sdk.git
+  git clone --branch v0.1.3 https://github.com/to-nexus/bridge-sdk.git
   cd bridge-sdk/js && npm ci && npm run build && npm pack
   # in the project:
   npm install /path/to/to-nexus-bridge-sdk-<version>.tgz ethers
   ```
-- **Go** (≥ 1.24): `go get github.com/to-nexus/bridge-sdk/go@v0.1.2`, then `import "github.com/to-nexus/bridge-sdk/go/bridgesdk"`.
+- **Go** (≥ 1.24): `go get github.com/to-nexus/bridge-sdk/go@v0.1.3`, then `import "github.com/to-nexus/bridge-sdk/go/bridgesdk"`.
 
 ## 2. Pick the route
 
@@ -125,12 +125,14 @@ Handle every `err`; the snippet elides the checks for space. `preflight(quote)` 
 8. **Testnet and dry runs first.** Mainnet sends only when the user explicitly asks, with a small amount first.
 9. **Recipients** must be addresses the user controls on that chain. For R5/R6 set `recipients.onHub` too.
 10. **No confirmation waits or reorg handling.** The ONE chain has no reorgs, and the SDK already waits for the source receipt.
+11. **Native-input destination swaps need `refundETH`.** Custom extraData that swaps the native coin on arrival must be `router || multicall([exactInputSingle, refundETH])`: use `encodeDestSwapExtraData({ ..., nativeIn: true })` (Go `EncodeDestSwapExtraData`). Without it, a partial fill leaves the rest on the router for anyone to take. ERC20 input needs nothing extra.
 
 ## 5. Errors
 
 | Error | Meaning | Action |
 |---|---|---|
 | `PreflightError` | Blocking check failed (pause, pair, balance, allowance, …); nothing signed. `issues[].code` | Fix, quote again |
+| `PreflightError` `X1_PARTIAL_FILL` / `X3_PARTIAL_FILL` | Pool liquidity too low: the swap would stop at the price limit | Lower the amount, quote again |
 | `RequoteRequiredError` | Fees rose past the first quote's limits after the approve | Show `newQuote`, ask the user |
 | `QuoteExpiredError` | Quote older than 30 s (default) | Quote again |
 | `AddressNotConfiguredError` | Route not open on this network | Other route or network |

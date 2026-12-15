@@ -19,12 +19,12 @@ Chain IDs: ONE 612055 (testnet 612044), BSC 56 (97), HyperEVM 999 (998). Contrac
 
 - **TypeScript**: the package is **not on the npm registry**. `npm install @to-nexus/bridge-sdk` fails. Build a tarball from a release tag:
   ```bash
-  git clone --branch v0.1.2 https://github.com/to-nexus/bridge-sdk.git
+  git clone --branch v0.1.3 https://github.com/to-nexus/bridge-sdk.git
   cd bridge-sdk/js && npm ci && npm run build && npm pack
   # then, in the target project:
   npm install /path/to/to-nexus-bridge-sdk-<version>.tgz ethers
   ```
-- **Go**: `go get github.com/to-nexus/bridge-sdk/go@v0.1.2`. The tag in git is `go/v0.1.2`, because the module lives in `go/`; `go get` takes the version without the prefix.
+- **Go**: `go get github.com/to-nexus/bridge-sdk/go@v0.1.3`. The tag in git is `go/v0.1.3`, because the module lives in `go/`; `go get` takes the version without the prefix.
 
 ## Choosing a route
 
@@ -78,12 +78,14 @@ These protect real funds. Do not trade them for brevity.
 10. **Default to testnet** and dry runs while developing. Send on mainnet only when the user asks, and with a small amount first.
 11. **Recipients must be addresses the user controls on that chain.** For R5/R6 set `recipients.onHub` (receives native ONE on the hub if hop 2 fails) as well as the destination recipient.
 12. **No confirmation waits.** The ONE chain has no reorgs; the SDK already waits for the source receipt where needed. Do not add block-confirmation logic.
+13. **A destination swap with native input needs `refundETH`.** If you build your own extraData that swaps the native coin on the destination chain, wrap it as `router || multicall([exactInputSingle, refundETH])` (`encodeDestSwapExtraData({ ..., nativeIn: true })`, Go `EncodeDestSwapExtraData`). Without it, a pool that runs out of liquidity leaves the unswapped native coin on the router, where anyone can take it. ERC20 input needs nothing extra: the executor returns unused input to the recipient. See [GUIDE.md](GUIDE.md) §5.5 (Korean).
 
 ## Error handling at a glance
 
 | Error | Meaning | Action |
 |---|---|---|
 | `PreflightError` | A blocking check failed (pause, pair, balance, allowance, …). Nothing signed. See `issues[].code` | Fix the cause, quote again |
+| `PreflightError` `X1_PARTIAL_FILL` / `X3_PARTIAL_FILL` | The pool cannot take the whole amount: the swap would stop at the price limit | Lower the amount |
 | `RequoteRequiredError` | Fees rose after the approve beyond the first quote's limits | Show `newQuote`, ask the user |
 | `QuoteExpiredError` | Quote older than its time to live (30 s by default) | Quote again |
 | `AddressNotConfiguredError` | Route not open on this network | Use another route or network |

@@ -28,7 +28,7 @@ Events are correlated only by the indexed `(fromChainID, index)` key. Logs with 
 | `IN_FLIGHT` | | Processed on the source chain, not yet finalized at the destination | Keep tracking |
 | `PENDING_ON_DEST` | | Held in the destination's pending queue (a threshold, a paused token, …). `reason` gives the `FinalizeStatus` | Wait: it is released automatically or by an operator |
 | `FORWARDED` | | R5/R6: the hub started hop 2. Also the overall state while hop 2 is still in flight | Keep tracking |
-| `DELIVERED` | ✅ | Delivered at the destination. For X1, the swap succeeded and `token` / `recipient` come from the decoded swap call | Done |
+| `DELIVERED` | ✅ | Delivered at the destination. For X1, the swap succeeded and `token` / `recipient` come from the decoded swap call. If the pool could only take part of the USDTx, `detail.usdtxReturned` is the unswapped USDTx paid to `detail.returnedTo` (`detail.usdtxConsumed` is what the swap used) | Done. Tell the user about any returned USDTx |
 | `DELIVERED_FALLBACK` | ✅ | The follow-up action (X1 swap or X2 HyperCore deposit) failed, so the plain token was delivered instead: USDTx for X1, the HyperEVM ONE token for X2. No loss | Tell the user which token arrived. Never report it as the swapped token |
 | `RELEASED_FROM_PENDING` | ✅ | Released from the pending queue as a plain token (any extra call was dropped). For hop 1 of a multihop route this is native ONE on the hub; there is no hop 2 | The user continues manually if needed |
 | `CORE_DEPOSIT_SUBMITTED` | ✅ | X2: the deposit to HyperCore was submitted on HyperEVM. `detail` has `coreRecipient`, `coreAmount`, `returnedToDest`, `finalizedValue`. The HyperCore credit itself is asynchronous | Confirm with `checkCoreBalance(address)` |
@@ -53,6 +53,7 @@ Notes:
 | Simulation reverted | `SimulationRevertError` with the decoded error. Nothing sent | Fix the cause, quote again |
 | Quote expired | `QuoteExpiredError` | `quote()` again |
 | Preflight failed | `PreflightError { issues, stage }`. `stage` is `pre-approve`, `requote` or `post-approve`. Nothing is signed from that point on. An RPC error or timeout during a check is reported as `PREFLIGHT_INCOMPLETE { check, error }` and also blocks: an unverified check never counts as passed | Fix the issues (or switch RPC), quote again |
+| Pool liquidity too low (partial fill) | `PreflightError` with `X1_PARTIAL_FILL` or `X3_PARTIAL_FILL`: the quoted swap stops at the price limit, so the pool cannot take the whole amount. Raised by `quote()` or at the re-quote (`stage: requote`). Nothing signed | Lower the amount and quote again |
 | Quote was modified | `LimitViolationError { field: 'seal', reason, path }`, before any RPC call. `reason` is `missing`, `unsupported-version`, `unsupported-sdk`, `corrupt`, `invalid-payload` or `modified` | `quote()` again. Never edit a quote object |
 | Quote from another network or configuration | `NetworkMismatchError`, before approve or signing | Quote with this client |
 | Re-quote after approve loosens your limits | `RequoteRequiredError { oldQuote, newQuote, violated }`. Nothing sent | Review `newQuote` and ask the user to accept it |

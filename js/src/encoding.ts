@@ -4,6 +4,8 @@ import { bridgeAbi, hyperTokenAbi, swapBridgeRouterAbi, v3RouterAbi } from './ab
 export const FORWARD_SELECTOR = '0x55fd0776'; // bridgeTokenForwarded(uint256,address,uint256,uint256,uint256,bytes)
 export const CORE_SELECTOR = '0x9438568d'; // transferToCoreFor(address,uint256)
 export const EXACT_INPUT_SINGLE_SELECTOR = '0x414bf389'; // Uniswap V3 SwapRouter (deadline-in-struct variant)
+export const MULTICALL_SELECTOR = '0xac9650d8'; // multicall(bytes[])
+export const REFUND_ETH_SELECTOR = '0x12210e8a'; // refundETH()
 
 export const bridgeIface = new Interface(bridgeAbi as any);
 export const hyperTokenIface = new Interface(hyperTokenAbi as any);
@@ -69,6 +71,23 @@ export interface X1Input {
 export function encodeX1ExtraData(i: X1Input): string {
   const call = v3RouterIface.encodeFunctionData('exactInputSingle', [[i.tokenIn, i.tokenOut, i.fee, i.recipient, i.deadline, i.amountIn, i.amountOutMinimum, 0]]);
   return packExtraData(i.router, call);
+}
+
+export interface DestSwapInput extends X1Input {
+  /** the bridge delivers the native coin and the executor forwards it as msg.value; tokenIn must then be the wrapped native token (WCROSS) */
+  nativeIn: boolean;
+}
+/**
+ * extraData for a swap the BridgeExecutor runs on the destination chain (V3 SwapRouter, exactInputSingle, sqrtPriceLimitX96 = 0).
+ * - ERC20 in: router || exactInputSingle(...), same as X1. The executor pays the recipient whatever input the swap did not use.
+ * - native in: router || multicall([exactInputSingle(...), refundETH()]). The router does not return unused native value on its own: if the
+ *   pool runs out of liquidity, the rest stays on the router, where anyone can take it with refundETH. refundETH sends it back to the executor,
+ *   which pays it to the recipient.
+ */
+export function encodeDestSwapExtraData(i: DestSwapInput): string {
+  const swap = v3RouterIface.encodeFunctionData('exactInputSingle', [[i.tokenIn, i.tokenOut, i.fee, i.recipient, i.deadline, i.amountIn, i.amountOutMinimum, 0]]);
+  if (!i.nativeIn) return packExtraData(i.router, swap);
+  return packExtraData(i.router, v3RouterIface.encodeFunctionData('multicall', [[swap, v3RouterIface.encodeFunctionData('refundETH', [])]]));
 }
 
 export interface SwapBridgeInput {

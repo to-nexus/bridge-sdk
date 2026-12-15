@@ -47,8 +47,14 @@ const abis = {
     fn: ['swapBridgeExactInput', 'swapBridgeExactInputETH', 'getAmountSwapBridgeOutMultihop', 'getExpectedBridgeAmount', 'calculateBridgeFees', 'bridge', 'swapRouter', 'quoter', 'WETH9'],
     ev: ['SwapBridge'],
   }),
-  v3Router: pick(art('ISwapRouter.sol', 'ISwapRouter'), { fn: ['exactInputSingle'], errors: false }),
-  quoterV2: pick(art('IQuoterV2.sol', 'IQuoterV2'), { fn: ['quoteExactInputSingle'], errors: false }),
+  v3Router: [
+    ...pick(art('ISwapRouter.sol', 'ISwapRouter'), { fn: ['exactInputSingle'], errors: false }),
+    // v3-periphery Multicall / PeripheryPayments: not in the ISwapRouter artifact. Used to return unswapped native value (refundETH) and leftover tokens (sweepToken)
+    { type: 'function', name: 'multicall', stateMutability: 'payable', inputs: [{ name: 'data', type: 'bytes[]' }], outputs: [{ name: 'results', type: 'bytes[]' }] },
+    { type: 'function', name: 'refundETH', stateMutability: 'payable', inputs: [], outputs: [] },
+    { type: 'function', name: 'sweepToken', stateMutability: 'payable', inputs: [{ name: 'token', type: 'address' }, { name: 'amountMinimum', type: 'uint256' }, { name: 'recipient', type: 'address' }], outputs: [] },
+  ],
+  quoterV2: pick(art('IQuoterV2.sol', 'IQuoterV2'), { fn: ['quoteExactInputSingle', 'quoteExactInput'], errors: false }),
   // not shipped as artifacts (the v3-core interfaces are not compiled by bridge-contracts): minimal fragments, verified by selector below
   v3Factory: [{ type: 'function', name: 'getPool', stateMutability: 'view', inputs: [{ name: 'tokenA', type: 'address' }, { name: 'tokenB', type: 'address' }, { name: 'fee', type: 'uint24' }], outputs: [{ name: 'pool', type: 'address' }] }],
   v3Pool: [
@@ -66,6 +72,9 @@ const abis = {
 // selector sanity checks: hand-written fragments are verified against their selectors
 const expectSel = [
   ['v3Router', 'exactInputSingle', '0x414bf389'],
+  ['v3Router', 'multicall', '0xac9650d8'],
+  ['v3Router', 'refundETH', '0x12210e8a'],
+  ['v3Router', 'sweepToken', '0xdf2ab5bb'],
   ['v3Factory', 'getPool', '0x1698ee82'],
   ['bridge', 'bridgeTokenForwarded', '0x55fd0776'],
   ['hyperToken', 'transferToCoreFor', '0x9438568d'],

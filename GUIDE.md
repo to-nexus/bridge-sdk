@@ -29,7 +29,7 @@ cd js && npm ci && npm run build            # dist/ 생성
 npm install /경로/js                         # 내 프로젝트에서 설치 (패키지 이름: @to-nexus/bridge-sdk)
 
 # Go  (릴리스는 `go/vX.Y.Z` 태그 — 서브디렉터리 모듈)
-#   go get github.com/to-nexus/bridge-sdk/go@v0.1.2
+#   go get github.com/to-nexus/bridge-sdk/go@v0.1.3
 #   로컬 소스를 쓰려면 go.mod 에:  replace github.com/to-nexus/bridge-sdk/go => /경로/go
 
 # cast
@@ -310,6 +310,7 @@ BSC 브리지 `bridgeToken(612055, USDT, to, value, nf, ef, extraData)`, `extraD
 견적은 ONE 체인 QuoterV2 의 `quoteExactInputSingle` 로 하고 `amountOutMinimum = 견적 × (1 − slippageBps/10000)`(기본 50 bps, deadline 1800 초 — 둘 다 조절 가능).
 **extraData 검증**: SDK 는 `exactInputSingle` 을 **전부 디코드**한다 — `tokenIn == 허브 USDTx`, `tokenOut == 설정된 ONEUSD`, `fee == 풀 fee`, `amountIn == value`, `sqrtPriceLimitX96 == 0`, 정규 인코딩(뒤에 바이트 없음)이 아니면 `handleFromTx` 는 `UnsupportedRouteError`, 추적은 `PROCESSED_UNVERIFIED{unsupported extraData}`(성공 보고 안 함). 디코드한 `{recipient, tokenOut, amountOutMinimum, deadline, amountIn}` 은 핸들(`expect.x1`)에 저장된다.
 **도착 보고**: `DELIVERED` 의 `recipient`·`token` 은 **디코드한 `exactInputSingle` 의 `recipient`·`tokenOut`** 이다(`BridgeFinalized.to` 는 executor 경로의 지급 대상이라 다를 수 있다 — `detail.bridgeFinalizedTo`). 금액은 `ExtraCallExecuted.returnData`.
+**일부 체결**: 풀 유동성보다 큰 금액이면 스왑이 가격 한계에서 멈춰 일부만 체결된다. 견적(QuoterV2)도 그 일부 결과를 성공으로 돌려주므로, SDK 는 견적의 `sqrtPriceX96After` 가 한계값(`MIN_SQRT_RATIO + 1` / `MAX_SQRT_RATIO − 1`)이면 **`PreflightError{X1_PARTIAL_FILL}`** 로 거부한다(견적·재견적 모두, 서명 전). 그래도 도착 시점에 일부 체결되면 executor 가 쓰지 않은 USDTx 를 `BridgeFinalized.to` 에게 보낸다 — 추적의 `detail.usdtxConsumed`·`usdtxReturned`·`returnedTo` 에 나온다(§5.5).
 **결과 계약**: 스왑이 revert 하면(슬리피지/deadline/풀) executor 프레임이 되돌아가고 브리지가 **평범한 USDTx 를 `to`(= `BridgeFinalized.to`) 에게 지급**한다 — 손실 없음. 사전 조건: executor 가 V3 router 를 whitelist(+메서드 체크 시 selector) 해야 한다. ⚠️ 테스트넷은 USDTx/ONEUSD 풀을 찾지 못해 `TODO(UNCONFIRMED)`.
 JS `x1-usdt-to-oneusd.ts` · Go `x1-usdt-to-oneusd` · cast `cast/x1.sh`.
 
@@ -328,7 +329,7 @@ JS `x1-usdt-to-oneusd.ts` · Go `x1-usdt-to-oneusd` · cast `cast/x1.sh`.
 - `poolKey`(요청의 `poolFee`, 3바이트)는 V3 네트워크에서는 fee tier, Slipstream CL 네트워크에서는 **tick spacing** 이다(예: 200 → `0x0000c8`). 라우터는 3바이트를 그대로 넘긴다.
 - 네이티브 입력: `swapBridgeExactInputETH`, path 의 `tokenIn == WCROSS`, `msg.value == amountIn`. ERC20 입력: `swapBridgeExactInput`, `msg.value = 0`, **라우터에 `amountIn` approve**(브리지 수수료는 스왑 출력에서 차감된다).
 - `tokenOut` 은 허브에 `toChainID` 페어가 있는 ERC20 이어야 한다(없으면 견적 status `NoPair`).
-- 견적: `getAmountSwapBridgeOutMultihop(toChainID, path, amountIn)` → `(status, swapAmountOut, bridgeValue, networkFee, exFee)` (view 가 아니라 `eth_call` 로 호출). path 진입점은 라우터가 전량 체결을 강제한다(부분 체결이 없다).
+- 견적: `getAmountSwapBridgeOutMultihop(toChainID, path, amountIn)` → `(status, swapAmountOut, bridgeValue, networkFee, exFee)` (view 가 아니라 `eth_call` 로 호출). 이 견적은 **일부 체결도 status `Success` 로 돌려준다**: 풀 유동성보다 큰 `amountIn` 이면 스왑이 가격 한계에서 멈추고, 라우터는 쓰지 않은 입력을 같은 tx 에서 호출자에게 돌려준다(단일 홉). SDK 는 라우터의 `quoter()` 로 `quoteExactInput(path, amountIn)` 을 불러 홉별 `sqrtPriceX96After` 가 한계값이면 **`PreflightError{X3_PARTIAL_FILL}`** 로 거부한다(견적·재견적 모두, 서명 전).
 - **바닥이 두 개**다: ① 스왑 출력 바닥 `amountOutMinimum = floor(swapAmountOut×(10000−bps)/10000)` — **온체인에서 강제**; ② 도착 바닥 `minBridgeValue = getExpectedBridgeAmount(…, amountOutMinimum).bridgeValue` — 사용자에게 보여주는 값(견적~포함 사이에 브리지 수수료가 오르지 않는 한 유지).
 - **extraData 미지원**: X3 는 `extraData = 0x` 만 지원한다(`x3` 요청에 extraData 옵션이 없고, JS 가 런타임에 넣으면 `InvalidOptionError`). 영수증의 X3 `BridgeInitiated.extraData` 가 비어 있지 않으면 `handleFromTx` 는 `UnsupportedRouteError`.
 - 대표 예: ONE 체인 **ONEUSD → USDTx → BSC USDT**. SDK 는 임의 조합을 받는다.
@@ -350,6 +351,22 @@ ONE 체인이 허브다. 원본 토큰이 있는 체인에서는 **lock**, 반�
 
 ### 5.4 HyperCore 크레딧은 누구에게 가나
 Core 는 시스템 주소로 들어온 ERC20 `Transfer` 의 `from` 에게 크레딧한다. extraCall 시점 토큰 보유자는 **executor** 라서 평범한 `transferToCore` 는 executor 의 Core 계정에 크레딧(= 동결)된다. `transferToCoreFor(coreRecipient, amount)` 는 `executor → 사용자 → 시스템주소` 두 단계로 `from` 이 사용자가 되게 한다. `coreUnit` 배수로 내림하고 나머지는 호출자(→ `toDest`)에게 남는다.
+
+### 5.5 도착 체인 스왑과 남는 금액 (일부 체결)
+V3 스왑은 풀 유동성이 모자라면 가격 한계(`sqrtPriceLimitX96 = 0` 이면 라우터가 `MIN_SQRT_RATIO + 1` / `MAX_SQRT_RATIO − 1` 로 바꿔 넣는다)에서 멈추고 `amountIn` 의 일부만 쓴다. `exactInputSingle` 은 이를 막지 않는다(`amountOutMinimum` 만 검사한다). 쓰지 않은 입력이 어디로 가는지는 입력 종류에 따라 다르다.
+
+| 입력 | extraData | 쓰지 않은 입력 |
+|---|---|---|
+| ERC20 (예: X1 의 USDTx) | `라우터 ‖ exactInputSingle(…)` | 라우터는 쓴 만큼만 `transferFrom` 한다. executor 가 잔고 변화로 소비량을 계산해 **나머지를 `to` 에게 보낸다** |
+| 네이티브 (도착 토큰이 네이티브 ONE) | **`라우터 ‖ multicall([exactInputSingle(…), refundETH()])`** | `refundETH` 가 남은 네이티브를 **executor 로** 돌려주고, executor 가 그것을 `to` 에게 보낸다 |
+| 네이티브인데 `exactInputSingle` 만 넣음 | `라우터 ‖ exactInputSingle(…)` | ⚠️ **라우터에 남는다.** 라우터의 `refundETH()` 는 호출자에게 잔고 전부를 보내므로 **누구든 가져갈 수 있다**. executor 는 돌아온 네이티브가 없으니 전부 소비된 것으로 본다 |
+
+- 네이티브 입력의 `tokenIn` 은 WCROSS 이고, executor 가 도착한 네이티브를 `msg.value` 로 넘긴다. `multicall` 은 payable 이라 같은 `msg.value` 로 `exactInputSingle` 이 실행된다. executor 가 라우터 메서드 검사를 켜 두었다면 `multicall`(`0xac9650d8`)도 허용 목록에 있어야 한다.
+- 멀티홉(`exactInput`)이면 중간 토큰이 라우터에 남을 수 있으므로 `sweepToken(중간토큰, 0, 수령자)` 를 `multicall` 에 함께 넣는다.
+- `exactInputSingle` 의 `recipient` 는 출력 토큰을 받을 사용자 주소다(executor 가 아니다).
+- SDK 헬퍼: JS `encodeDestSwapExtraData({ router, tokenIn, tokenOut, fee, recipient, deadline, amountIn, amountOutMinimum, nativeIn })` · Go `EncodeDestSwapExtraData(DestSwapInput{X1Input, NativeIn})`. `nativeIn` 이 거짓이면 X1 과 같은 인코딩, 참이면 `multicall([exactInputSingle, refundETH])` 이다.
+- SDK 의 경로(X1)는 ERC20 입력만 쓰므로 이 헬퍼가 필요 없다. 브리지 컨트랙트를 직접 호출해 도착 체인에서 네이티브로 스왑하는 연동(예: BSC → ONE 으로 받은 네이티브 ONE 을 바로 스왑)에서 쓴다. 이런 extraData 는 SDK 경로가 아니므로 추적은 `PROCESSED_UNVERIFIED{unsupported extraData}` 로 보고한다.
+- 견적 단계에서 일부 체결을 미리 막으려면 QuoterV2 결과의 `sqrtPriceX96After` 를 확인한다. 한계값이면 유동성이 바닥난 것이다(JS `hitsPriceLimit` · Go `HitsPriceLimit`).
 
 ---
 
@@ -436,6 +453,7 @@ Core 는 시스템 주소로 들어온 ERC20 `Transfer` 의 `from` 에게 크레
 | 시뮬레이션 revert | `SimulationRevertError`(디코드된 에러), 전송 안 함 | 사유 해결 후 새 견적 |
 | 견적 만료 | `QuoteExpiredError` | `quote()` 다시 |
 | **사전 점검 실패** | `PreflightError{issues, stage}` — `stage` 는 항상 채워진다: `pre-approve`(approve 전) / `requote`(approve 뒤 채택 견적을 만들다 난 오류, 예: X3 견적 status) / `post-approve`(시뮬레이션 직전). 그 지점부터 서명·전송 안 함. 모든 `error` 이슈가 막는다. RPC 오류·타임아웃도 `PREFLIGHT_INCOMPLETE{check, error}` 로 막는다 — **검증하지 못한 점검은 통과가 아니다** | 이슈 해결(또는 RPC 교체) 후 새 견적 |
+| **유동성 부족(일부 체결)** | `PreflightError{X1_PARTIAL_FILL / X3_PARTIAL_FILL}` — 견적의 스왑이 가격 한계에서 멈춤(풀이 `amountIn` 을 다 받지 못함). 견적 또는 재견적(`stage: requote`)에서 거부, 서명·전송 없음 | 금액을 줄여 새 견적 (§5.5) |
 | **봉인이 깨진 견적** | `LimitViolationError{field:'seal', reason, path}` — 봉인 없음(`missing`)·버전/SDK 불일치·digest 불일치(`corrupt`)·payload 스키마 위반(`invalid-payload`, 잘못된 JSON·필수 필드 누락·숫자 아닌 금액·잘못된 주소)·공개 필드가 봉인과 다름(`modified`, 처음 다른 JSON 경로를 `path` 로). **아무 RPC·approve·서명도 하기 전에** 거부 | `quote()` 를 다시 호출 (객체를 고쳐 쓰지 않는다) |
 | **다른 네트워크·설정의 견적** | `NetworkMismatchError`(견적 바인딩) — 견적의 네트워크·체인·설정 소유 주소(브리지/라우터/허브/고정 토큰/approve spender)가 이 클라이언트 설정과 다르면 approve·서명 **전에** 거부. 사용자 입력 값(X3 토큰·수령자·금액)은 설정과 비교하지 않고 요청 스냅샷·calldata 와 대조 — 어긋나면 `LimitViolationError`(내부 변조) | 이 클라이언트로 새로 견적 |
 | **서명된 tx 가 요청과 다름** | `SignerMisbehaviorError{field}` — replay 보호 없음(pre-EIP-155) / 다른 chainId / 복구한 sender 가 다름 / `to·value·data·nonce·gas·gasPrice` 가 바뀜. 브로드캐스트 전에 거부 | 서명 도구·지갑 점검 |

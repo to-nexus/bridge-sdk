@@ -13,7 +13,7 @@ ONE 브리지 Go SDK 입니다. BSC · ONE · HyperEVM 사이의 전송을 견�
 ## 설치
 
 ```bash
-go get github.com/to-nexus/bridge-sdk/go@v0.1.2
+go get github.com/to-nexus/bridge-sdk/go@v0.1.3
 ```
 
 버전 태그는 `go/vX.Y.Z` 형식입니다(이 모듈이 저장소의 `go/` 폴더에 있기 때문). `go get` 에는 `go/` 없이 `@vX.Y.Z` 로 적습니다.
@@ -106,6 +106,8 @@ c, err := bridgesdk.NewClient(ctx, bridgesdk.Mainnet, &bridgesdk.ClientOptions{
 | `DecodeBridgeError` | revert 데이터를 에러 이름·인자·조치 힌트로 해석 |
 | `NewKeyedSigner` · `NewTxSignerFromOpts` | 개인 키 / `*bind.TransactOpts` 로 서명자 만들기 |
 | `ParseUnits` · `FormatUnits` | 소수 문자열 ↔ wei 변환 |
+| `HitsPriceLimit` | 견적한 스왑이 풀 유동성을 다 썼으면 true (`sqrtPriceX96After` 가 가격 한계값) |
+| `EncodeDestSwapExtraData` | 도착 시 브리지가 실행할 스왑의 extraData. `NativeIn` 이면 `router || multicall([exactInputSingle, refundETH])` 라서 일부만 체결돼도 남은 네이티브가 수령자에게 돌아간다 |
 
 `TransferHandle` 은 JS SDK 와 같은 JSON 형식이라 어느 SDK 로 만든 핸들이든 서로 추적할 수 있습니다.
 
@@ -130,7 +132,7 @@ case errors.As(err, &pf):
 | 에러 | 언제 | 할 일 |
 |---|---|---|
 | `*AddressNotConfiguredError` | 해당 네트워크에서 아직 열리지 않은 경로 | 다른 경로 / 네트워크 사용 |
-| `*PreflightError` | 브리지 정지, 잔고·allowance 부족 등. `Issues[].Code` 로 사유 확인 | 사유 해결 후 다시 `Quote` |
+| `*PreflightError` | 브리지 정지, 잔고·allowance 부족 등. `Issues[].Code` 로 사유 확인. `X1_PARTIAL_FILL` / `X3_PARTIAL_FILL`: 풀이 금액 전체를 받지 못함 | 사유 해결(일부 체결이면 금액을 줄임) 후 다시 `Quote` |
 | `*RequoteRequiredError` | approve 뒤 다시 견적했더니 수수료가 올라 처음 한도를 넘음 | 새로 `Quote` |
 | `*QuoteExpiredError` | 견적 유효 시간 초과 | 새로 `Quote` |
 | `*NetworkMismatchError` | RPC 의 체인이 설정과 다름 | RPC 확인 |

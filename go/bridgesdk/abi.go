@@ -60,6 +60,8 @@ var (
 	ForwardSelector          = selectorOf("bridgeTokenForwarded(uint256,address,uint256,uint256,uint256,bytes)")                // 0x55fd0776
 	CoreSelector             = selectorOf("transferToCoreFor(address,uint256)")                                                 // 0x9438568d
 	ExactInputSingleSelector = selectorOf("exactInputSingle((address,address,uint24,address,uint256,uint256,uint256,uint160))") // 0x414bf389
+	MulticallSelector        = selectorOf("multicall(bytes[])")                                                                 // 0xac9650d8
+	RefundETHSelector        = selectorOf("refundETH()")                                                                        // 0x12210e8a
 )
 
 func topicOf(a *abi.ABI, event string) common.Hash { return a.Events[event].ID }

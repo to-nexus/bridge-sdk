@@ -15,7 +15,7 @@ ONE 브리지 TypeScript SDK 입니다. BSC · ONE · HyperEVM 사이의 전송�
 아직 npm 레지스트리에 배포하지 않았으므로 소스에서 패키지를 만들어 설치합니다.
 
 ```bash
-git clone --branch v0.1.2 https://github.com/to-nexus/bridge-sdk.git
+git clone --branch v0.1.3 https://github.com/to-nexus/bridge-sdk.git
 cd bridge-sdk/js
 npm ci && npm run build && npm pack
 
@@ -105,7 +105,9 @@ new BridgeClient({
 | `checkCoreBalance(address)` | HyperCore 스팟 잔고 조회 (X2) |
 | `decodeBridgeError(data)` | revert 데이터를 에러 이름·인자·조치 힌트로 해석 |
 
-유틸리티: `parseUnits` · `formatUnits` · `jsonStringify` / `jsonParse`(bigint 포함 객체 직렬화) · `getNetwork(name)`(내장 설정 조회).
+유틸리티: `parseUnits` · `formatUnits` · `jsonStringify` / `jsonParse`(bigint 포함 객체 직렬화) · `getNetwork(name)`(내장 설정 조회) · `hitsPriceLimit(sqrtPriceX96After)`(견적한 스왑이 풀 유동성을 다 썼으면 true).
+
+도착 체인 스왑 직접 구성: `encodeDestSwapExtraData({ router, tokenIn, tokenOut, fee, recipient, deadline, amountIn, amountOutMinimum, nativeIn })` 는 도착 시 브리지가 실행할 스왑의 extraData 를 만듭니다. `nativeIn: true` 면 `router || multicall([exactInputSingle, refundETH])` 가 되어, 일부만 체결돼도 남은 네이티브가 라우터에 남지 않고 수령자에게 돌아갑니다.
 
 ## 에러 처리
 
@@ -114,7 +116,7 @@ new BridgeClient({
 | 에러 | 언제 | 할 일 |
 |---|---|---|
 | `AddressNotConfiguredError` | 해당 네트워크에서 아직 열리지 않은 경로 | 다른 경로 / 네트워크 사용 |
-| `PreflightError` | 브리지 정지, 잔고·allowance 부족 등. `issues[].code` 로 사유 확인 | 사유 해결 후 다시 `quote()` |
+| `PreflightError` | 브리지 정지, 잔고·allowance 부족 등. `issues[].code` 로 사유 확인. `X1_PARTIAL_FILL` / `X3_PARTIAL_FILL`: 풀이 금액 전체를 받지 못함 | 사유 해결(일부 체결이면 금액을 줄임) 후 다시 `quote()` |
 | `RequoteRequiredError` | approve 뒤 다시 견적했더니 수수료가 올라 처음 한도를 넘음 | 새로 `quote()` |
 | `QuoteExpiredError` | 견적 유효 시간 초과 | 새로 `quote()` |
 | `NetworkMismatchError` | RPC 나 지갑의 체인이 설정과 다름 | RPC · 지갑 네트워크 확인 |

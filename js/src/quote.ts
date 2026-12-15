@@ -24,7 +24,7 @@ import { resolveRecipients, specFor } from './spec.js';
 export { specFor } from './spec.js';
 export type { Spec } from './spec.js';
 import { InvalidOptionError, LimitViolationError, PreflightError, RequoteRequiredError } from './errors.js';
-import { coreAmounts, floorBps, multihopAmounts } from './math.js';
+import { coreAmounts, floorBps, hitsPriceLimit, multihopAmounts } from './math.js';
 import { NATIVE_TOKEN, configValue, requireConfigured, chainOf } from './networks.js';
 import type { ChainKey } from './networks-types.js';
 import { readContract } from './rpc.js';
@@ -108,6 +108,12 @@ export async function buildQuote(ctx: Ctx, request: QuoteRequest, frozen?: Froze
     const r: any = await readContract(ctx.rpc('one'), sbrI, router, 'getAmountSwapBridgeOutMultihop', [toChainId, path, req.amount], { from: req.sender });
     const status = Number(r[0]);
     if (status !== 1) throw new PreflightError([{ level: 'error', code: `X3_QUOTE_${QUOTE_STATUS[status] ?? status}`, message: `SwapBridgeRouter quote status ${QUOTE_STATUS[status] ?? status}`, hint: 'NoPair: tokenOut has no hub pair to the destination; InsufficientForFee/InsufficientValue: amount too small; InvalidSwap: no pool / liquidity.' }]);
+    // the router quote reports a partial fill as Success: ask the router's own quoter for the price each hop ends at
+    const quoter = getAddress(await readContract<string>(ctx.rpc('one'), sbrI, router, 'quoter', []));
+    const qx: any = await readContract(ctx.rpc('one'), quoterI, quoter, 'quoteExactInput', [path, req.amount]);
+    if ((qx[1] as bigint[]).some((p) => hitsPriceLimit(BigInt(p)))) {
+      throw new PreflightError([{ level: 'error', code: 'X3_PARTIAL_FILL', message: `the pool cannot absorb ${req.amount}: the swap would stop at the price limit and swap only part of it`, hint: 'Pool liquidity is insufficient for this amount: lower it.' }]);
+    }
     // the EXPECTED destination token: the hub pair's remoteToken (read on the chain-verified hub RPC); a missing pair fails the quote
     const xpair = await readPair(ctx, 'one', getAddress(chains.one.bridge!), toChainId, tokenOut);
     if (xpair.localToken.toLowerCase() !== tokenOut.toLowerCase()) {
@@ -225,6 +231,9 @@ export async function buildQuote(ctx: Ctx, request: QuoteRequest, frozen?: Froze
     const oneusd = getAddress(oneChain.tokens.ONEUSD!.address);
     await ctx.assertChain('one');
     const q = await readContract<any>(ctx.rpc('one'), quoterI, getAddress(swapCfg.quoterV2!), 'quoteExactInputSingle', [[usdtx, oneusd, value, pool.fee, 0]]);
+    if (hitsPriceLimit(BigInt(q[1]))) {
+      throw new PreflightError([{ level: 'error', code: 'X1_PARTIAL_FILL', message: `the USDTx/ONEUSD pool cannot absorb ${value}: the swap would stop at the price limit and swap only part of it`, hint: 'Pool liquidity is insufficient for this amount: lower it. A partial fill would deliver less ONEUSD and return the unswapped USDTx.' }]);
+    }
     expectedSwapOut = BigInt(q[0]);
     amountOutMinimum = frozen?.amountOutMinimum ?? floorBps(expectedSwapOut, slippageBps);
     if (frozen && expectedSwapOut < amountOutMinimum) violated.push('swapOutputBelowFloor');

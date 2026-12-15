@@ -15,7 +15,7 @@ See the [root README](../README.md) for the supported routes and an overview.
 The package is not published to the npm registry yet, so build it from source:
 
 ```bash
-git clone --branch v0.1.2 https://github.com/to-nexus/bridge-sdk.git
+git clone --branch v0.1.3 https://github.com/to-nexus/bridge-sdk.git
 cd bridge-sdk/js
 npm ci && npm run build && npm pack
 
@@ -105,7 +105,9 @@ new BridgeClient({
 | `checkCoreBalance(address)` | Reads a HyperCore spot balance (X2) |
 | `decodeBridgeError(data)` | Decodes revert data into the error name, arguments and a hint on what to do |
 
-Utilities: `parseUnits` · `formatUnits` · `jsonStringify` / `jsonParse` (serialisation of objects that contain `bigint`) · `getNetwork(name)` (reads the built-in settings).
+Utilities: `parseUnits` · `formatUnits` · `jsonStringify` / `jsonParse` (serialisation of objects that contain `bigint`) · `getNetwork(name)` (reads the built-in settings) · `hitsPriceLimit(sqrtPriceX96After)` (true when a quoted swap ran out of pool liquidity).
+
+Custom destination swaps: `encodeDestSwapExtraData({ router, tokenIn, tokenOut, fee, recipient, deadline, amountIn, amountOutMinimum, nativeIn })` builds the extraData for a swap the bridge runs on arrival. With `nativeIn: true` it is `router || multicall([exactInputSingle, refundETH])`, so a partial fill returns the unswapped native coin to the recipient instead of leaving it on the router.
 
 ## Error handling
 
@@ -114,7 +116,7 @@ Every error extends `BridgeSdkError`.
 | Error | When | What to do |
 |---|---|---|
 | `AddressNotConfiguredError` | The route is not open on this network yet | Use another route or network |
-| `PreflightError` | A bridge is paused, the balance or allowance is too low, and so on. See `issues[].code` | Fix the cause, then `quote()` again |
+| `PreflightError` | A bridge is paused, the balance or allowance is too low, and so on. See `issues[].code`. `X1_PARTIAL_FILL` / `X3_PARTIAL_FILL`: the pool cannot take the whole amount | Fix the cause (for a partial fill, lower the amount), then `quote()` again |
 | `RequoteRequiredError` | The re-quote after the approve came back above the original limits because fees rose | `quote()` again |
 | `QuoteExpiredError` | The quote is older than its time to live | `quote()` again |
 | `NetworkMismatchError` | The RPC or wallet is on a different chain than configured | Check the RPC and the wallet network |

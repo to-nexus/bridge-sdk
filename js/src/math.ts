@@ -48,6 +48,18 @@ export function coreAmounts(amount: bigint, coreUnit: bigint): { coreAmount: big
   return { coreAmount, coreAmountEvm, dust: amount - coreAmountEvm };
 }
 
+/** TickMath bounds, identical in Uniswap V3 and Slipstream CL. */
+export const MIN_SQRT_RATIO = 4295128739n;
+export const MAX_SQRT_RATIO = 1461446703485210103287273052203988822378723970342n;
+
+/**
+ * True when a swap quoted with sqrtPriceLimitX96 = 0 ended at the price limit the router and the quoter substitute (MIN + 1 / MAX - 1):
+ * the pool ran out of liquidity before amountIn was used up, so only part of it would be swapped.
+ */
+export function hitsPriceLimit(sqrtPriceX96After: bigint): boolean {
+  return sqrtPriceX96After === MIN_SQRT_RATIO + 1n || sqrtPriceX96After === MAX_SQRT_RATIO - 1n;
+}
+
 /** Decimal string -> wei helper ("1.5" -> 1500000000000000000n). */
 export function parseUnits(s: string, decimals = 18): bigint {
   const m = /^(\d+)(?:\.(\d+))?$/.exec(s.trim());

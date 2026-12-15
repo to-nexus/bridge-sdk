@@ -50,6 +50,8 @@ export class World {
   coreUnit = 10n ** 10n;
   x1Out = 1_000_000_000_000_000_000n; // quoter output per call (set per test)
   swapOut = 100n * E18; // SwapBridgeRouter quote swap output
+  x1PriceAfter = 0n; // QuoterV2 sqrtPriceX96After for X1 (MIN_SQRT_RATIO + 1 = liquidity ran out)
+  x3PriceAfter = 0n; // QuoterV2 sqrtPriceX96After of the X3 hop
   approveFails = false;
   approveCalls: bigint[] = [];
   onApprove: (() => void) | null = null;
@@ -183,7 +185,13 @@ export class World {
     const oneChain = this.net.chains.one;
     const sw = oneChain.swap;
     if (sw?.quoterV2) {
-      this.chains.one.deploy(sw.quoterV2, { iface: quoterI, call: { quoteExactInputSingle: () => [w.x1Out, 0n, 0, 100000n] } });
+      this.chains.one.deploy(sw.quoterV2, {
+        iface: quoterI,
+        call: {
+          quoteExactInputSingle: () => [w.x1Out, w.x1PriceAfter, 0, 100000n],
+          quoteExactInput: () => [w.swapOut, [w.x3PriceAfter], [0], 100000n],
+        },
+      });
     }
     if (sw?.v3Factory && sw?.x1Pool) {
       const pool = sw.x1Pool;
@@ -196,6 +204,7 @@ export class World {
         iface: sbrI,
         call: {
           bridge: () => w.routerBridgeOverride ?? w.net.chains.one.bridge!,
+          quoter: () => sw.quoterV2!,
           // X3 uses only the path entry points (the single-pool ones do not exist on a CL router), so the fake router has no single-pool methods
           getAmountSwapBridgeOutMultihop: ([to, path, amountIn]) => {
             const hop = splitX3Path(path);

@@ -13,7 +13,7 @@ See the [root README](../README.md) for the supported routes and an overview.
 ## Installation
 
 ```bash
-go get github.com/to-nexus/bridge-sdk/go@v0.1.2
+go get github.com/to-nexus/bridge-sdk/go@v0.1.3
 ```
 
 Version tags have the form `go/vX.Y.Z`, because this module lives in the repository's `go/` directory. With `go get`, write the version without the prefix (`@vX.Y.Z`).
@@ -106,6 +106,8 @@ c, err := bridgesdk.NewClient(ctx, bridgesdk.Mainnet, &bridgesdk.ClientOptions{
 | `DecodeBridgeError` | Decodes revert data into the error name, arguments and a hint on what to do |
 | `NewKeyedSigner` · `NewTxSignerFromOpts` | Creates a signer from a private key / from `*bind.TransactOpts` |
 | `ParseUnits` · `FormatUnits` | Converts between decimal strings and wei |
+| `HitsPriceLimit` | True when a quoted swap ran out of pool liquidity (`sqrtPriceX96After` at the price limit) |
+| `EncodeDestSwapExtraData` | extraData for a swap the bridge runs on arrival. With `NativeIn` it is `router || multicall([exactInputSingle, refundETH])`, so a partial fill returns the unswapped native coin to the recipient |
 
 `TransferHandle` uses the same JSON format as the JS SDK, so either SDK can track a handle created by the other.
 
@@ -130,7 +132,7 @@ case errors.As(err, &pf):
 | Error | When | What to do |
 |---|---|---|
 | `*AddressNotConfiguredError` | The route is not open on this network yet | Use another route or network |
-| `*PreflightError` | A bridge is paused, the balance or allowance is too low, and so on. See `Issues[].Code` | Fix the cause, then `Quote` again |
+| `*PreflightError` | A bridge is paused, the balance or allowance is too low, and so on. See `Issues[].Code`. `X1_PARTIAL_FILL` / `X3_PARTIAL_FILL`: the pool cannot take the whole amount | Fix the cause (for a partial fill, lower the amount), then `Quote` again |
 | `*RequoteRequiredError` | The re-quote after the approve came back above the original limits because fees rose | `Quote` again |
 | `*QuoteExpiredError` | The quote is older than its time to live | `Quote` again |
 | `*NetworkMismatchError` | The RPC is on a different chain than configured | Check the RPC |

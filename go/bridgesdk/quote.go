@@ -206,6 +206,22 @@ func (c *Client) buildQuote(ctx context.Context, reqIn QuoteRequest, fz *frozenQ
 			return nil, &PreflightError{Issues: []PreflightIssue{{Level: "error", Code: "X3_QUOTE_" + quoteStatusName(status), Message: "SwapBridgeRouter quote status " + quoteStatusName(status),
 				Hint: "NoPair: tokenOut has no hub pair to the destination; InsufficientForFee/InsufficientValue: amount too small; InvalidSwap: no pool / liquidity."}}}
 		}
+		// the router quote reports a partial fill as Success: ask the router's own quoter for the price each hop ends at
+		qa, err := c.callABI(ctx, ChainOne, sbrABI, router, "quoter", nil)
+		if err != nil {
+			return nil, err
+		}
+		qx, err := c.callABI(ctx, ChainOne, quoterABI, qa[0].(common.Address), "quoteExactInput", nil, path, req.Amount)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range qx[1].([]*big.Int) {
+			if HitsPriceLimit(p) {
+				return nil, &PreflightError{Issues: []PreflightIssue{{Level: "error", Code: "X3_PARTIAL_FILL",
+					Message: fmt.Sprintf("the pool cannot absorb %s: the swap would stop at the price limit and swap only part of it", req.Amount),
+					Hint:    "Pool liquidity is insufficient for this amount: lower it."}}}
+			}
+		}
 		// the EXPECTED destination token: the hub pair's remoteToken, read on the chain-verified hub RPC; a missing pair fails the quote
 		xpair, err := c.readPair(ctx, ChainOne, addr(chains[ChainOne].Bridge), toChainID, x3.TokenOut)
 		if err != nil {
@@ -388,6 +404,11 @@ func (c *Client) buildQuote(ctx context.Context, reqIn QuoteRequest, fz *frozenQ
 		qo, err := c.callABI(ctx, ChainOne, quoterABI, addr(oneChain.Swap.QuoterV2), "quoteExactInputSingle", nil, quoteParams{usdtx, oneusd, value, u(uint64(pool.Fee)), new(big.Int)})
 		if err != nil {
 			return nil, err
+		}
+		if HitsPriceLimit(qo[1].(*big.Int)) {
+			return nil, &PreflightError{Issues: []PreflightIssue{{Level: "error", Code: "X1_PARTIAL_FILL",
+				Message: fmt.Sprintf("the USDTx/ONEUSD pool cannot absorb %s: the swap would stop at the price limit and swap only part of it", value),
+				Hint:    "Pool liquidity is insufficient for this amount: lower it. A partial fill would deliver less ONEUSD and return the unswapped USDTx."}}}
 		}
 		expectedSwapOut = qo[0].(*big.Int)
 		amountOutMin, _ = FloorBps(expectedSwapOut, slippage)

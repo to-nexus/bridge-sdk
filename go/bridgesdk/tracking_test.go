@@ -218,6 +218,14 @@ func TestG4X1DecodedRecipientAndUnverified(t *testing.T) {
 	if ok.state != StateDelivered || ok.recipient != x1Recipient.Hex() || ok.token != oneUSD || ok.amount != n18(9).String() || ok.detail["bridgeFinalizedTo"] != recipient.Hex() {
 		t.Fatalf("ok %+v", ok)
 	}
+	if ok.detail["usdtxConsumed"] != n18(10).String() || ok.detail["usdtxReturned"] != "0" {
+		t.Fatalf("full fill detail %+v", ok.detail)
+	}
+	// partial fill: the swap used 4 of 10 USDTx; the executor paid the other 6 to BridgeFinalized.to
+	part := clsIn(t, in([]RawLog{finalizedLog(t, 97, 5, tx, 10, n18(10), usdtxAdr, recipient), extraLogX1(t, 97, 5, true, n18(4), common.LeftPadBytes(n18(3).Bytes(), 32), tx, 11)}, x1Exp()))
+	if part.state != StateDelivered || part.amount != n18(3).String() || part.detail["usdtxConsumed"] != n18(4).String() || part.detail["usdtxReturned"] != n18(6).String() || part.detail["returnedTo"] != recipient.Hex() {
+		t.Fatalf("partial %+v", part)
+	}
 	amt := clsIn(t, in([]RawLog{finalizedLog(t, 97, 1, tx, 2, n18(11), usdtxAdr, recipient), extraLogX1(t, 97, 1, true, n18(11), nil, tx, 3)}, x1Exp()))
 	if amt.state != StateProcessedUnverified || !strings.Contains(amt.reason, "amountIn") {
 		t.Fatalf("amt %+v", amt)

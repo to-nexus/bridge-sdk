@@ -168,10 +168,16 @@ export async function classifyHop(c: ClassifyInput): Promise<Classified> {
       const rd = String(ecDec!.args[6]);
       if (rd.length >= 66) amount = AbiCoder.defaultAbiCoder().decode(['uint256'], rd.slice(0, 66))[0].toString();
     } catch { /* undecodable -> unknown */ }
+    // a partially filled swap uses less than `value`: the executor pays the unswapped USDTx to BridgeFinalized.to
+    const consumed = BigInt(ecDec!.args[5]);
+    const returned = BigInt(value) > consumed ? BigInt(value) - consumed : 0n;
     // the swap output goes to the decoded exactInputSingle recipient (NOT BridgeFinalized.to, which is the executor path)
     return {
       state: 'DELIVERED', token: c.x1.tokenOut, amount, recipient: c.x1.recipient, txHash: ec.transactionHash,
-      detail: { usdtxDelivered: value, amountOutMinimum: c.x1.amountOutMinimum, bridgeFinalizedTo: to, fee: c.x1.fee },
+      detail: {
+        usdtxDelivered: value, usdtxConsumed: consumed.toString(), usdtxReturned: returned.toString(), returnedTo: to,
+        amountOutMinimum: c.x1.amountOutMinimum, bridgeFinalizedTo: to, fee: c.x1.fee,
+      },
     };
   }
   return { state: 'DELIVERED_FALLBACK', token: toToken, amount: value, recipient: to, txHash: fin.transactionHash, reason: success === false ? 'extraCall-failed' : 'extraCall-skipped', detail: { note: 'the swap did not run (slippage / deadline / pool); plain USDTx was paid, no loss' } };

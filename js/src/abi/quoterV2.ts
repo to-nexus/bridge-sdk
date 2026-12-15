@@ -2,6 +2,45 @@
 export const quoterV2Abi = [
   {
     "type": "function",
+    "name": "quoteExactInput",
+    "inputs": [
+      {
+        "name": "path",
+        "type": "bytes",
+        "internalType": "bytes"
+      },
+      {
+        "name": "amountIn",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "amountOut",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "sqrtPriceX96AfterList",
+        "type": "uint160[]",
+        "internalType": "uint160[]"
+      },
+      {
+        "name": "initializedTicksCrossedList",
+        "type": "uint32[]",
+        "internalType": "uint32[]"
+      },
+      {
+        "name": "gasEstimate",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "quoteExactInputSingle",
     "inputs": [
       {

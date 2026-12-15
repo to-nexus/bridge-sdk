@@ -250,9 +250,15 @@ func classifyHop(in classifyInput) (*classified, error) {
 		if len(ec.ReturnData) >= 32 {
 			amount = new(big.Int).SetBytes(ec.ReturnData[:32]).String()
 		}
+		// a partially filled swap uses less than `value`: the executor pays the unswapped USDTx to BridgeFinalized.to
+		returned := new(big.Int)
+		if fin.Value.Cmp(ec.Consumed) > 0 {
+			returned.Sub(fin.Value, ec.Consumed)
+		}
 		// the swap output goes to the decoded exactInputSingle recipient (NOT BridgeFinalized.to, which is the executor path)
 		return &classified{state: StateDelivered, token: in.x1.TokenOut, amount: amount, recipient: in.x1.Recipient, txHash: ecLog.TxHash.Hex(),
-			detail: map[string]string{"usdtxDelivered": value, "amountOutMinimum": in.x1.AmountOutMinimum, "bridgeFinalizedTo": to, "fee": fmt.Sprint(in.x1.Fee)}}, nil
+			detail: map[string]string{"usdtxDelivered": value, "usdtxConsumed": ec.Consumed.String(), "usdtxReturned": returned.String(), "returnedTo": to,
+				"amountOutMinimum": in.x1.AmountOutMinimum, "bridgeFinalizedTo": to, "fee": fmt.Sprint(in.x1.Fee)}}, nil
 	}
 	reason := "extraCall-skipped"
 	if ec != nil {

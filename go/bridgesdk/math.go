@@ -17,6 +17,21 @@ func add(a ...*big.Int) *big.Int {
 	return r
 }
 
+// MinSqrtRatio and MaxSqrtRatio are the TickMath bounds, identical in Uniswap V3 and Slipstream CL.
+var (
+	MinSqrtRatio    = big.NewInt(4295128739)
+	MaxSqrtRatio, _ = new(big.Int).SetString("1461446703485210103287273052203988822378723970342", 10)
+)
+
+// HitsPriceLimit reports whether a swap quoted with sqrtPriceLimitX96 = 0 ended at the price limit the router and the quoter substitute
+// (MinSqrtRatio + 1 / MaxSqrtRatio - 1): the pool ran out of liquidity before amountIn was used up, so only part of it would be swapped.
+func HitsPriceLimit(sqrtPriceX96After *big.Int) bool {
+	if sqrtPriceX96After == nil {
+		return false
+	}
+	return sqrtPriceX96After.Cmp(new(big.Int).Add(MinSqrtRatio, big.NewInt(1))) == 0 || sqrtPriceX96After.Cmp(new(big.Int).Sub(MaxSqrtRatio, big.NewInt(1))) == 0
+}
+
 // FloorBps = floor(x * (10000 - slippageBps) / 10000)
 func FloorBps(x *big.Int, slippageBps int) (*big.Int, error) {
 	if slippageBps < 0 || slippageBps > 10000 {

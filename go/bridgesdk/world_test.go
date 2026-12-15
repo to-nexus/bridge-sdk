@@ -54,6 +54,8 @@ type world struct {
 	coreUnit     *big.Int
 	x1Out        *big.Int
 	swapOut      *big.Int
+	x1PriceAfter *big.Int // QuoterV2 sqrtPriceX96After for X1 (MinSqrtRatio + 1 = liquidity ran out); nil = 0
+	x3PriceAfter *big.Int // QuoterV2 sqrtPriceX96After of the X3 hop; nil = 0
 	approveFails bool
 	approveCalls []*big.Int
 	onApprove    func()
@@ -302,7 +304,10 @@ func (w *world) deployOneExtras() {
 	if sw.QuoterV2 != nil {
 		ch.deploy(common.HexToAddress(*sw.QuoterV2), &fakeContract{abi: quoterABI, call: map[string]func([]interface{}, callCtx) ([]interface{}, error){
 			"quoteExactInputSingle": func([]interface{}, callCtx) ([]interface{}, error) {
-				return []interface{}{w.x1Out, new(big.Int), uint32(0), big.NewInt(100000)}, nil
+				return []interface{}{w.x1Out, orZero(w.x1PriceAfter), uint32(0), big.NewInt(100000)}, nil
+			},
+			"quoteExactInput": func([]interface{}, callCtx) ([]interface{}, error) {
+				return []interface{}{w.swapOut, []*big.Int{orZero(w.x3PriceAfter)}, []uint32{0}, big.NewInt(100000)}, nil
 			},
 		}})
 	}
@@ -342,6 +347,9 @@ func (w *world) deployOneExtras() {
 						return []interface{}{*w.routerBridge}, nil
 					}
 					return []interface{}{common.HexToAddress(*w.net.Chains[ChainOne].Bridge)}, nil
+				},
+				"quoter": func([]interface{}, callCtx) ([]interface{}, error) {
+					return []interface{}{common.HexToAddress(*sw.QuoterV2)}, nil
 				},
 				// X3 uses only the path entry points (the single-pool ones do not exist on a CL router), so the fake router has no single-pool methods
 				"getAmountSwapBridgeOutMultihop": func(args []interface{}, c callCtx) ([]interface{}, error) {
@@ -548,4 +556,11 @@ func (w *world) fundedWallet() (*ecdsa.PrivateKey, common.Address) {
 
 func (w *world) signer(k *ecdsa.PrivateKey, chain ChainKey) TxSigner {
 	return NewKeyedSigner(k, big.NewInt(w.net.Chains[chain].ChainID))
+}
+
+func orZero(v *big.Int) *big.Int {
+	if v == nil {
+		return new(big.Int)
+	}
+	return v
 }

@@ -13,6 +13,7 @@ quote_route() {
   check_chain ONE
   local out; out=$(cast call "$ONE_QUOTER_V2" "quoteExactInputSingle((address,address,uint256,uint24,uint160))(uint256,uint160,uint32,uint256)" "($ONE_USDTX,$ONE_ONEUSD,$VALUE,$ONE_X1_POOL_FEE,0)" --rpc-url "$ONE_RPC")
   local expected; expected=$(echo "$out" | line 1)
+  hits_price_limit "$(echo "$out" | line 2)" && die "X1_PARTIAL_FILL: the USDTx/ONEUSD pool cannot absorb $VALUE (the swap would stop at the price limit and swap only part of it). Lower the amount. Nothing was sent."
   if [ "${FROZEN:-0}" = "1" ]; then
     # the floor and deadline approved at the first quote are NEVER recomputed
     ge_wei "$expected" "$X1_OUT_MIN" || die "re-quote: expected swap output $expected fell below the approved floor $X1_OUT_MIN. Nothing was sent."

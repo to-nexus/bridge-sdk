@@ -125,6 +125,11 @@ test('X1: DELIVERED is reported to the DECODED recipient/tokenOut (not BridgeFin
   const ok = await cls('x1', [finalized(97, 0, t, 0, 10n * E18, USDTX), xe1(97, 0, true, 10n * E18, abi.encode(['uint256'], [9n * E18]), t, 1)], s);
   assert.deepEqual([ok.state, ok.recipient, ok.token, ok.amount], ['DELIVERED', X1_RECIPIENT, ONEUSD, (9n * E18).toString()]);
   assert.equal((ok.detail as any).bridgeFinalizedTo, RECIPIENT);
+  assert.deepEqual([(ok.detail as any).usdtxConsumed, (ok.detail as any).usdtxReturned], [(10n * E18).toString(), '0']);
+  // partial fill: the swap used 4 of 10 USDTx; the executor paid the other 6 to BridgeFinalized.to
+  const part = await cls('x1', [finalized(97, 5, t, 10, 10n * E18, USDTX), xe1(97, 5, true, 4n * E18, abi.encode(['uint256'], [3n * E18]), t, 11)], s);
+  assert.deepEqual([part.state, part.amount], ['DELIVERED', (3n * E18).toString()]);
+  assert.deepEqual([(part.detail as any).usdtxConsumed, (part.detail as any).usdtxReturned, (part.detail as any).returnedTo], [(4n * E18).toString(), (6n * E18).toString(), RECIPIENT]);
   const amt = await cls('x1', [finalized(97, 1, t, 2, 11n * E18, USDTX), xe1(97, 1, true, 11n * E18, '0x', t, 3)], s);
   assert.equal(amt.state, 'PROCESSED_UNVERIFIED'); assert.match(amt.reason!, /amountIn/);
   const wrong = await cls('x1', [finalized(97, 2, t, 4, 10n * E18, USDTX), extra(97, 2, true, 10n * E18, '0x', t, 5)], s);

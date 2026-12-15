@@ -50,6 +50,9 @@ sub_wei() { python3 -c 'import sys;print(int(sys.argv[1])-int(sys.argv[2]))' "$1
 ge_wei() { python3 -c 'import sys;sys.exit(0 if int(sys.argv[1])>=int(sys.argv[2]) else 1)' "$1" "$2"; }
 gt_wei() { python3 -c 'import sys;sys.exit(0 if int(sys.argv[1])>int(sys.argv[2]) else 1)' "$1" "$2"; }
 floor_bps() { python3 -c 'import sys;print(int(sys.argv[1])*(10000-int(sys.argv[2]))//10000)' "$1" "$2"; }
+# hits_price_limit <sqrtPriceX96After>...: exit 0 when a price is the limit a quote with sqrtPriceLimitX96 = 0 stops at
+# (MIN_SQRT_RATIO + 1 / MAX_SQRT_RATIO - 1): the pool ran out of liquidity, so only part of amountIn would be swapped
+hits_price_limit() { python3 -c 'import sys;L={4295128740,1461446703485210103287273052203988822378723970341};sys.exit(0 if any(int(x) in L for x in sys.argv[1:]) else 1)' "$@"; }
 to_wei() { cast to-wei "$1"; }
 from_wei() { cast from-wei "$1"; }
 # first token of a cast output line ("5000000000000000000 [5e18]" -> "5000000000000000000")

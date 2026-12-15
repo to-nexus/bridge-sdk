@@ -43,6 +43,12 @@ quote_route() {
     fi
     die "router quote status $status (1=Success 2=NoPair 3=InsufficientForFee 4=InsufficientValue 5=InvalidSwap)"
   fi
+  # the router quote reports a partial fill as Success: ask the router's own quoter for the price each hop ends at
+  local quoter afters
+  quoter=$(cast call "$ROUTER" "quoter()(address)" --rpc-url "$RPC") || die "SwapBridgeRouter quoter() reverted"
+  afters=$(cast call "$quoter" "quoteExactInput(bytes,uint256)(uint256,uint160[],uint32[],uint256)" "$X3_PATH" "$AMOUNT_IN" --rpc-url "$RPC" --json \
+    | python3 -c 'import json,sys;print(" ".join(json.load(sys.stdin)[1].strip("[]").replace(","," ").split()))') || die "quoter quoteExactInput failed"
+  hits_price_limit $afters && die "X3_PARTIAL_FILL: the pool cannot absorb $AMOUNT_IN (the swap would stop at the price limit and swap only part of it). Lower the amount. Nothing was sent."
   if [ -z "$FROZEN_MIN" ]; then
     OUT_MIN=$(floor_bps "$SWAP_OUT" "${SLIPPAGE_BPS:-50}"); DEADLINE=$(( $(date +%s) + ${DEADLINE_SEC:-1800} ))
   else

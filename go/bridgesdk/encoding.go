@@ -116,6 +116,40 @@ func EncodeX1ExtraData(i X1Input) ([]byte, error) {
 	return PackExtraData(i.Router, call), nil
 }
 
+// DestSwapInput is a swap the BridgeExecutor runs on the destination chain (V3 swap router, exactInputSingle, sqrtPriceLimitX96 = 0).
+type DestSwapInput struct {
+	X1Input
+	// NativeIn: the bridge delivers the native coin and the executor forwards it as msg.value; TokenIn must then be the wrapped native token (WCROSS)
+	NativeIn bool
+}
+
+// EncodeDestSwapExtraData builds the extraData for a destination-chain swap.
+//   - ERC20 in: router || exactInputSingle(...), same as X1. The executor pays the recipient whatever input the swap did not use.
+//   - native in: router || multicall([exactInputSingle(...), refundETH()]). The router does not return unused native value on its own: if the
+//     pool runs out of liquidity, the rest stays on the router, where anyone can take it with refundETH. refundETH sends it back to the
+//     executor, which pays it to the recipient.
+func EncodeDestSwapExtraData(i DestSwapInput) ([]byte, error) {
+	swap, err := v3RouterABI.Pack("exactInputSingle", exactInputSingleParams{
+		TokenIn: i.TokenIn, TokenOut: i.TokenOut, Fee: u(uint64(i.Fee)), Recipient: i.Recipient, Deadline: u(i.Deadline),
+		AmountIn: i.AmountIn, AmountOutMinimum: i.AmountOutMinimum, SqrtPriceLimitX96: new(big.Int),
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !i.NativeIn {
+		return PackExtraData(i.Router, swap), nil
+	}
+	refund, err := v3RouterABI.Pack("refundETH")
+	if err != nil {
+		return nil, err
+	}
+	call, err := v3RouterABI.Pack("multicall", [][]byte{swap, refund})
+	if err != nil {
+		return nil, err
+	}
+	return PackExtraData(i.Router, call), nil
+}
+
 // SwapBridgeInput is the call to SwapBridgeRouter for X3: swap on the ONE chain, then bridge the output to ToChainID.
 type SwapBridgeInput struct {
 	TokenIn          common.Address
