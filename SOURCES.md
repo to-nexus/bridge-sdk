@@ -1,7 +1,7 @@
 # SOURCES — 값의 출처와 확인 방법
 
 `networks.json` 의 모든 값은 아래 표의 행(`S-…`)에 연결된다. 재현은 `bash tools/probe.sh` (읽기 전용 `cast call` / `cast code` /
-`cast storage` / `cast chain-id`, 공개 RPC 만 사용). 확인일: **2026-10-27** (HyperEVM 메인넷 브리지·ONE 체인 메인넷 explorer/네이티브 심볼·ONE 체인 테스트넷 네이티브 심볼·메인넷 SwapBridgeRouter 는 **2026-10-28**, HyperEVM 메인넷 HyperCore 링크는 **2026-11-02**).
+`cast storage` / `cast chain-id`, 공개 RPC 만 사용). 확인일: **2026-10-27** (HyperEVM 메인넷 브리지·ONE 체인 메인넷 explorer/네이티브 심볼·ONE 체인 테스트넷 네이티브 심볼·메인넷 SwapBridgeRouter 는 **2026-10-28**, HyperEVM 메인넷 HyperCore 링크는 **2026-11-02**, 테스트넷 SwapBridgeRouter 는 **2026-12-15**).
 
 출처 종류: `onchain` = 온체인 읽기로 확인(명령·결과 기록) · `repo+onchain` = `bridge-contracts` 레포의 값이 온체인과 일치 ·
 `public-official` = 운영 주체의 공식 공개 문서(RPC·explorer·네이티브 심볼 한정) ·
@@ -57,7 +57,7 @@
 | S-T07 | V3 SwapRouter `0x6174…cd05` | onchain | `factory()` `0xCB5c…5449B`, `WETH9()`=S-T06, 코드에 `0x414bf389` |
 | S-T08 | QuoterV2 `0x19D6…D10A` | onchain | `factory()` 일치 |
 | S-T09 | V3 Factory `0xCB5c…5449B` | onchain | router/quoter `factory()` |
-| S-T10 | SwapBridgeRouter `0xc9b2…cf5b` | repo+onchain | `bridge-contracts` 레포의 배포 기록(612044)에 있는 주소; `bridge()`=허브, `swapRouter()`=S-T07, `quoter()`=S-T08, `WETH9()`=S-T06 모두 일치 |
+| S-T10 | SwapBridgeRouter `0x0304…8A50` (Slipstream CL) | onchain | 체인 612044 읽기 전용 확인 (2026-12-15): 코드 13,808 B; `bridge()`=허브; `WETH9()`=S-T06; `swapRouter()`=`0x5F6B…A107`(CL `exactInputSingle` `0xa026383e`·`exactInput`·`multicall`·`refundETH` 있음, V3 `0x414bf389` 없음); `quoter()`=`0x0Ab6…851b`(`quoteExactInput` 있음); `swapBridgeExactInput(ETH)`·`getAmountSwapBridgeOutMultihop`·`getExpectedBridgeAmount` selector 존재; ONEUSD/USDTx 풀(tick spacing 200) 경로로 `getAmountSwapBridgeOutMultihop(97, path, 10e18)` → status 1. X3 견적은 이 라우터의 `quoter()` 를 쓰므로 S-T07·S-T08(구 V3)과 무관 |
 | S-T11 | BSC 테스트넷 브리지 `0x192F…bf2d` | onchain | `allChainIDs()` → `[612044]`; `paused()` false |
 | S-T12 | BSC BridgeVerifier `0x1f82…d34f` | onchain | `bridgeVerifier()` 일치; `calculateFee(612044, ONE 토큰, 10e18)` → `(1e18,0,0)` |
 | S-T13 | BSC 테스트넷 ONE 토큰 `0x26ca…Cff1` (컨트랙트 심볼 `CROSS`) | onchain | `symbol()` `"CROSS"`; pair → NATIVE (isOrigin true) |

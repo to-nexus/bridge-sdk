@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "verifiedAt": "2026-11-02",
+  "verifiedAt": "2026-12-15",
   "notes": [
     "SINGLE SOURCE OF TRUTH. Edit only this file, then run `node tools/gen.mjs` and `node tools/check-consistency.mjs`.",
     "Unconfirmed values are null with a greppable marker in `todo` (TODO(PENDING) = not set up on chain yet, TODO(UNCONFIRMED) = no official source found).",
@@ -151,7 +151,7 @@
             "v3SwapRouter": "0x61745D6Dc4342cF01bE2C145218CE1952260cd05",
             "quoterV2": "0x19D62F16FbFc200F8a1eFc521f10b54A3801D10A",
             "v3Factory": "0xCB5cd0C36F7233f213F9FA646f8e5017e6B5449B",
-            "swapBridgeRouter": "0xc9B23a5E14747Cc2Acc3Dca7237D3174CE1BCf5B",
+            "swapBridgeRouter": "0x03044981c0C05bf518DF2712357fd9d3dAe18A50",
             "x1Pool": null
           },
           "todo": {

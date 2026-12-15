@@ -215,7 +215,7 @@ inner      = 0x                                  (평범한 도착)
 | ONE | 토큰 WCROSS (WCROSS, 18 dec) | `0xda37a3B60E6b97E8CB44b460130d40331efc566b` |
 | ONE | Uniswap V3 SwapRouter (X1 extraCall 타깃) | `0x61745D6Dc4342cF01bE2C145218CE1952260cd05` |
 | ONE | QuoterV2 | `0x19D62F16FbFc200F8a1eFc521f10b54A3801D10A` |
-| ONE | SwapBridgeRouter (X3) | `0xc9B23a5E14747Cc2Acc3Dca7237D3174CE1BCf5B` |
+| ONE | SwapBridgeRouter (X3) | `0x03044981c0C05bf518DF2712357fd9d3dAe18A50` |
 | ONE | USDTx/ONEUSD 풀 (fee 0) | ⚠️ `null` — TODO(UNCONFIRMED) no testnet USDTx/ONEUSD pool found (X1 unavailable on testnet) |
 | ONE | (참고) BridgeVerifier — SDK 는 라이브 조회 | `0x31104F827Ac2AE6C5a1A5315C7D7D8b8dFa61c37` |
 | ONE | (참고) BridgeExecutor — SDK 는 라이브 조회 | `0x6147FA2602699dE1eb0141959d93bFE06dEF2279` |
