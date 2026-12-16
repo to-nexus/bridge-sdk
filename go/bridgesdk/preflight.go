@@ -254,23 +254,48 @@ func (c *Client) preflightAt(ctx context.Context, q *Quote, stage string) (*Pref
 				guard("executor whitelist (hub forward)", func() error { return whitelist("hub + bridgeTokenForwarded", hub, ForwardSelector) })
 			}
 			if q.Kind == KindX1 {
-				router := addr(chains[ChainOne].Swap.V3SwapRouter)
-				guard("executor whitelist (V3 router)", func() error { return whitelist("V3 SwapRouter + exactInputSingle", router, ExactInputSingleSelector) })
+				sv := swapViewOf(c.net)
+				router := addr(sv.router)
+				if sv.dex == DexCL {
+					guard("executor whitelist (CL router)", func() error {
+						return whitelist("Slipstream CL SwapRouter + exactInputSingle", router, CLExactInputSingleSelector)
+					})
+				} else {
+					guard("executor whitelist (V3 router)", func() error { return whitelist("V3 SwapRouter + exactInputSingle", router, ExactInputSingleSelector) })
+				}
 				guard("x1 pool exists", func() error {
-					sw := chains[ChainOne].Swap
-					if sw.V3Factory == nil {
+					if sv.factory == nil {
+						// CL: the pool identity cannot be verified without the factory, so it is an error (V3 keeps the factory optional: silent skip)
+						if sv.dex == DexCL {
+							add("CL factory configured", false, "", &PreflightIssue{Level: "error", Code: "POOL_NOT_FOUND", Message: "CL factory not configured: the pool identity cannot be verified"})
+						}
 						return nil
 					}
-					out, err := c.callABI(ctx, ChainOne, v3FactoryABI, addr(sw.V3Factory), "getPool", nil, common.HexToAddress(chains[ChainOne].Tokens["USDTx"].Address), common.HexToAddress(chains[ChainOne].Tokens["ONEUSD"].Address), u(uint64(sw.X1Pool.Fee)))
+					usdtx, oneusd := common.HexToAddress(chains[ChainOne].Tokens["USDTx"].Address), common.HexToAddress(chains[ChainOne].Tokens["ONEUSD"].Address)
+					if sv.dex == DexCL { // Slipstream pools are keyed by int24 tickSpacing (the pool fee is dynamic)
+						out, err := c.callABI(ctx, ChainOne, clFactoryABI, addr(sv.factory), "getPool", nil, usdtx, oneusd, big.NewInt(int64(sv.tickSpacing)))
+						if err != nil {
+							return err
+						}
+						got := out[0].(common.Address)
+						add("factory.getPool(USDTx, ONEUSD, tickSpacing) == configured pool", got == addr(sv.pool), got.Hex(), &PreflightIssue{Level: "error", Code: "POOL_NOT_FOUND", Message: fmt.Sprintf("CL factory has no pool %s for (USDTx, ONEUSD, tickSpacing %d)", *sv.pool, sv.tickSpacing)})
+						pts, err := c.callABI(ctx, ChainOne, clPoolABI, addr(sv.pool), "tickSpacing", nil)
+						if err != nil {
+							return err
+						}
+						add("pool.tickSpacing() == configured tickSpacing", pts[0].(*big.Int).Cmp(big.NewInt(int64(sv.tickSpacing))) == 0, pts[0].(*big.Int).String(), &PreflightIssue{Level: "error", Code: "POOL_NOT_FOUND", Message: fmt.Sprintf("the pool %s has tickSpacing %v, configured %d", *sv.pool, pts[0], sv.tickSpacing)})
+						return nil
+					}
+					out, err := c.callABI(ctx, ChainOne, v3FactoryABI, addr(sv.factory), "getPool", nil, usdtx, oneusd, u(uint64(sv.fee)))
 					if err != nil {
 						return err
 					}
 					got := out[0].(common.Address)
-					add("factory.getPool(USDTx, ONEUSD, fee) == configured pool", got == common.HexToAddress(sw.X1Pool.Pool), got.Hex(), &PreflightIssue{Level: "error", Code: "POOL_NOT_FOUND", Message: fmt.Sprintf("factory has no pool %s for (USDTx, ONEUSD, fee %d)", sw.X1Pool.Pool, sw.X1Pool.Fee)})
+					add("factory.getPool(USDTx, ONEUSD, fee) == configured pool", got == addr(sv.pool), got.Hex(), &PreflightIssue{Level: "error", Code: "POOL_NOT_FOUND", Message: fmt.Sprintf("factory has no pool %s for (USDTx, ONEUSD, fee %d)", *sv.pool, sv.fee)})
 					return nil
 				})
 				guard("x1 pool liquidity", func() error {
-					out, err := c.callABI(ctx, ChainOne, v3PoolABI, common.HexToAddress(chains[ChainOne].Swap.X1Pool.Pool), "liquidity", nil)
+					out, err := c.callABI(ctx, ChainOne, v3PoolABI, addr(sv.pool), "liquidity", nil)
 					if err != nil {
 						return err
 					}

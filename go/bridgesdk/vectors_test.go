@@ -310,10 +310,27 @@ func TestConfigGateRefusesNullRoutesBeforeAnyRPC(t *testing.T) {
 	if err == nil || errors.As(err, &nc) {
 		t.Fatalf("X3 mainnet: %v", err)
 	}
-	tc, _ := NewClient(ctx, Testnet, &ClientOptions{RPCURLs: map[ChainKey]string{ChainOne: "http://127.0.0.1:1", ChainBSC: "http://127.0.0.1:1"}})
+	// testnet X1 (Slipstream CL) is configured: it gets past the config gate and fails only at the (unreachable) RPC
+	rpcs := map[ChainKey]string{ChainOne: "http://127.0.0.1:1", ChainBSC: "http://127.0.0.1:1"}
+	tc, _ := NewClient(ctx, Testnet, &ClientOptions{RPCURLs: rpcs})
 	req = base
 	req.Route = RouteBSCUSDTToONEUSD
-	if _, err = tc.Quote(ctx, req); !errors.As(err, &nc) || !strings.Contains(nc.Field, "ONEUSD") {
+	if _, err = tc.Quote(ctx, req); err == nil || errors.As(err, &nc) {
 		t.Fatalf("X1 testnet: %v", err)
+	}
+	// a CL network without its X1 pool (or whose active DEX lacks a router) is refused at the gate, naming the path of the ACTIVE dex
+	built, _ := GetNetwork(Testnet)
+	for path, edit := range map[string]func(sw *SwapConfig){
+		"one.swap.cl.x1Pool":     func(sw *SwapConfig) { sw.CL.X1Pool = nil },
+		"one.swap.cl.swapRouter": func(sw *SwapConfig) { sw.CL.SwapRouter = nil },
+		"one.swap.cl.quoterV2":   func(sw *SwapConfig) { sw.CL.QuoterV2 = nil },
+		"one.swap.cl.factory":    func(sw *SwapConfig) { sw.CL.Factory = nil },
+	} {
+		nd := deepCopyNet(t, built)
+		edit(nd.Chains[ChainOne].Swap)
+		oc, _ := NewClient(ctx, Testnet, &ClientOptions{Networks: nd, RPCURLs: rpcs})
+		if _, err = oc.Quote(ctx, req); !errors.As(err, &nc) || nc.Field != path {
+			t.Fatalf("X1 testnet without %s: %v", path, err)
+		}
 	}
 }

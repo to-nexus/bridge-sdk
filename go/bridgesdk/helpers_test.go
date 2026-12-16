@@ -96,6 +96,7 @@ func overrideNetwork(t *testing.T) *NetworkData {
 	c := nd.Chains
 	s := func(v string) *string { return &v }
 	c[ChainOne].Bridge = s(fakeAdr("a1000000001"))
+	c[ChainOne].Swap.Dex, c[ChainOne].Swap.CL = "", nil // the override suite exercises the Uniswap V3 path (the built-in testnet is Slipstream CL, see cl_test.go)
 	c[ChainOne].Swap.SwapBridgeRouter = s(fakeAdr("a1000000002"))
 	c[ChainOne].Swap.V3SwapRouter = s(fakeAdr("a1000000003"))
 	c[ChainOne].Swap.QuoterV2 = s(fakeAdr("a1000000004"))
@@ -126,7 +127,7 @@ func newEnv(t *testing.T, nd *NetworkData) *overrideEnv {
 	usdt, usdtx := common.HexToAddress(c[ChainBSC].Tokens["USDT"].Address), common.HexToAddress(c[ChainOne].Tokens["USDTx"].Address)
 	w.setPair(ChainBSC, hubID, usdt, usdtx, true)
 	w.setFee(ChainBSC, hubID, usdt, n18(5), new(big.Int), new(big.Int))
-	w.whitelist[key(ChainOne, *c[ChainOne].Swap.V3SwapRouter)] = true
+	w.whitelist[key(ChainOne, *swapViewOf(w.net).router)] = true // the active DEX's router
 	w.setBal(ChainBSC, usdt, a, n18(1000))
 	w.setFee(ChainOne, c[ChainBSC].ChainID, usdtx, big.NewInt(1), new(big.Int), new(big.Int))
 	w.swapOut = n18(100)

@@ -41,7 +41,7 @@ Chain IDs: ONE 612055 (testnet 612044), BSC 56 (97), HyperEVM 999 (998). Contrac
 | ONE token on BSC → a HyperCore spot account in one request (BSC → ONE → HyperEVM → HyperCore) | X2 on R5 | `BSC_TO_ONE_TO_HYPEREVM` + `hypercore: true` | `RouteBSCToOneToHyperEVM` + `Hypercore: true` |
 | Swap on the ONE chain, then bridge to BSC or HyperEVM | X3 | `SWAP_BRIDGE` | `RouteSwapBridge` |
 
-X1 is not open on testnet; the SDK rejects it before anything is signed. On testnet, X3 quotes can also fail because few pools have liquidity.
+X1 is open on both networks. The ONE chain DEX of X1 follows `swap.dex`: mainnet uses Uniswap V3, testnet uses Slipstream CL (the executor calls the CL SwapRouter, the pool is keyed by tick spacing 200 instead of a fee). The SDK picks it from its settings; do not hard-code a router or selector. X3 always goes through `swap.swapBridgeRouter`. On testnet, X3 quotes can fail because few pools have liquidity.
 
 ## Minimal integration
 

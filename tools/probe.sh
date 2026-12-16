@@ -158,7 +158,8 @@ fee $N $R $HUB 97 $USDTX_T 10000000000000000000
 EXEC_T=$(cast call $HUB "bridgeExecutor()(address)" --rpc-url $R)
 exec_probe $N $R $HUB $HUB
 p $N $R "executor.isWhitelistedMethod(hub,fwd)" $EXEC_T "isWhitelistedMethod(address,bytes4)(bool)" $HUB $FWD_SEL
-SBR_T=0xc9b23a5e14747cc2acc3dca7237d3174ce1bcf5b
+# SwapBridgeRouter (Slipstream CL): X3 reads its swapRouter() / quoter()
+SBR_T=0x03044981c0C05bf518DF2712357fd9d3dAe18A50
 code $N $R "SwapBridgeRouter" $SBR_T
 for f in "bridge()(address)" "swapRouter()(address)" "quoter()(address)" "WETH9()(address)"; do p $N $R "SwapBridgeRouter.$f" $SBR_T "$f"; done
 V3R_T=0x61745D6Dc4342cF01bE2C145218CE1952260cd05; QV2_T=0x19D62F16FbFc200F8a1eFc521f10b54A3801D10A; WC_T=0xda37a3B60E6b97E8CB44b460130d40331efc566b
@@ -167,6 +168,21 @@ p $N $R "v3Router.factory()" $V3R_T "factory()(address)"
 p $N $R "v3Router.WETH9()" $V3R_T "WETH9()(address)"
 p $N $R "quoterV2.factory()" $QV2_T "factory()(address)"
 tok $N $R $WC_T
+# ---- Slipstream CL (testnet X1): ONEUSD, CL SwapRouter / QuoterV2 / Factory, USDTx/ONEUSD pool (tickSpacing 200)
+ONEUSD_T=0x9364ea6790f6E0EcFaa5164085f2a7de34EC55Fb; CLR_T=0x5F6B5E31E329700176d531333E6B9fc1eC7BA107; CLQ_T=0x0Ab6d60565158F791CA08eFc6F95333F0f10851b
+CLF_T=0x38C3a5c6f5A1607f0438420B44f9a197940f9A3c; CLP_T=0x83c082f35EAb5BF910E241DA1e745f41362a8842
+tok $N $R $ONEUSD_T
+code $N $R "CL swapRouter" $CLR_T 0xa026383e
+for sel in 0xac9650d8 0x12210e8a 0xdf2ab5bb 0x414bf389; do code $N $R "CL swapRouter selector $sel" $CLR_T $sel; done
+p $N $R "CL swapRouter.factory()" $CLR_T "factory()(address)"
+p $N $R "CL swapRouter.WETH9()" $CLR_T "WETH9()(address)"
+p $N $R "executor.isWhitelistedTarget(CL swapRouter)" $EXEC_T "isWhitelistedTarget(address)(bool)" $CLR_T
+p $N $R "executor.isMethodCheckEnabled(CL swapRouter)" $EXEC_T "isMethodCheckEnabled(address)(bool)" $CLR_T
+p $N $R "CL quoterV2.factory()" $CLQ_T "factory()(address)"
+p $N $R "CL quoterV2.WETH9()" $CLQ_T "WETH9()(address)"
+p $N $R "CL quoterV2.quoteExactInputSingle(USDTx,ONEUSD,10e18,200,0)" $CLQ_T "quoteExactInputSingle((address,address,uint256,int24,uint160))(uint256,uint160,uint32,uint256)" "($USDTX_T,$ONEUSD_T,10000000000000000000,200,0)"
+p $N $R "CL factory.getPool(USDTx,ONEUSD,200)" $CLF_T "getPool(address,address,int24)(address)" $USDTX_T $ONEUSD_T 200
+for f in "tickSpacing()(int24)" "fee()(uint24)" "token0()(address)" "token1()(address)" "factory()(address)" "liquidity()(uint128)"; do p $N $R "CL pool.$f" $CLP_T "$f"; done
 # mainnet-only addresses are absent on the testnet (no USDTx/ONEUSD pool known there)
 for a in $V3R_M $QV2_M $ONEUSD $POOL_M; do code $N $R "mainnet address $a on testnet" $a; done
 

@@ -12,11 +12,12 @@ export {
   SenderMismatchError, AmbiguousSourceError, SourceTransferNotFoundError, UnsupportedRouteError, RouteMismatchError, InvalidOptionError, SignerMisbehaviorError, RpcTimeoutError, decodeBridgeError, extractRevertData,
 } from './errors.js';
 export type { DecodedError } from './errors.js';
-export { getNetwork, getNetworksData, NATIVE_TOKEN } from './networks.js';
-export type { ChainKey, NetworkName, NetworksData, NetworkData, ChainConfig } from './networks-types.js';
+export { getNetwork, getNetworksData, NATIVE_TOKEN, dexOf, swapView } from './networks.js';
+export type { SwapView } from './networks.js';
+export type { ChainKey, NetworkName, NetworksData, NetworkData, ChainConfig, SwapConfig, ClSwapConfig, DexKind } from './networks-types.js';
 export {
   encodeBridgeToken, encodeForwardExtraData, encodeCoreExtraData, encodeX1ExtraData, encodeDestSwapExtraData, encodeSwapBridge, x3Path, packExtraData,
-  FORWARD_SELECTOR, CORE_SELECTOR, EXACT_INPUT_SINGLE_SELECTOR, MULTICALL_SELECTOR, REFUND_ETH_SELECTOR,
+  FORWARD_SELECTOR, CORE_SELECTOR, EXACT_INPUT_SINGLE_SELECTOR, CL_EXACT_INPUT_SINGLE_SELECTOR, CL_QUOTE_EXACT_INPUT_SINGLE_SELECTOR, INT24_MIN, INT24_MAX, MULTICALL_SELECTOR, REFUND_ETH_SELECTOR,
 } from './encoding.js';
 export type { DestSwapInput } from './encoding.js';
 export {

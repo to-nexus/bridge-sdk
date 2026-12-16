@@ -73,7 +73,7 @@ new BridgeClient({
 | `recipient` | 받는 주소 (모든 홉 기본값) |
 | `recipients` | 홉별 수령인 `{ onHub, dest, core }` (선택) |
 | `hypercore` | R5 에서 HyperCore 입금(X2)까지 할지 (선택) |
-| `swap` | X1 · X3 의 `{ slippageBps, deadlineSec }`. 기본 50 bps / 1800 초 |
+| `swap` | X1 · X3 의 `{ slippageBps, deadlineSec }`. 기본 50 bps / 1800 초. X1 은 네트워크의 DEX(메인넷 Uniswap V3, 테스트넷 Slipstream CL)로 스왑한다. 이는 네트워크 설정(`chains.one.swap.dex`)이 정하며 견적 옵션이 아니다. router · selector · 풀 키는 SDK 가 고른다 |
 | `x3` | X3 전용 `{ tokenIn, tokenOut, poolFee, toChain }`. `poolFee` 는 1-hop 스왑 path 의 3바이트 풀 키: V3 네트워크는 fee tier, Slipstream CL 네트워크는 tick spacing |
 | `hop2FeeBuffer` | 멀티홉에서 두 번째 홉 수수료에 더할 여유분 (선택) |
 | `limits` | `{ maxTotalSpend, minDelivered }` — 직접 정하는 지출 상한 / 도착 하한 (선택) |
@@ -107,7 +107,7 @@ new BridgeClient({
 
 유틸리티: `parseUnits` · `formatUnits` · `jsonStringify` / `jsonParse`(bigint 포함 객체 직렬화) · `getNetwork(name)`(내장 설정 조회) · `hitsPriceLimit(sqrtPriceX96After)`(견적한 스왑이 풀 유동성을 다 썼으면 true).
 
-도착 체인 스왑 직접 구성: `encodeDestSwapExtraData({ router, tokenIn, tokenOut, fee, recipient, deadline, amountIn, amountOutMinimum, nativeIn })` 는 도착 시 브리지가 실행할 스왑의 extraData 를 만듭니다. `nativeIn: true` 면 `router || multicall([exactInputSingle, refundETH])` 가 되어, 일부만 체결돼도 남은 네이티브가 라우터에 남지 않고 수령자에게 돌아갑니다.
+도착 체인 스왑 직접 구성: `encodeDestSwapExtraData({ router, tokenIn, tokenOut, fee, recipient, deadline, amountIn, amountOutMinimum, nativeIn })` 는 도착 시 브리지가 실행할 스왑의 extraData 를 Uniswap V3 SwapRouter ABI 로 만듭니다. `nativeIn: true` 면 `router || multicall([exactInputSingle, refundETH])` 가 되어, 일부만 체결돼도 남은 네이티브가 라우터에 남지 않고 수령자에게 돌아갑니다.
 
 ## 에러 처리
 

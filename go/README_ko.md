@@ -82,7 +82,7 @@ c, err := bridgesdk.NewClient(ctx, bridgesdk.Mainnet, &bridgesdk.ClientOptions{
 | `Sender` · `Recipient` | 보내는 주소 / 받는 주소 (모든 홉 기본값) |
 | `Recipients` | 홉별 수령인 `{OnHub, Dest, Core}` (선택) |
 | `Hypercore` | R5 에서 HyperCore 입금(X2)까지 할지 (선택) |
-| `Swap` | X1 · X3 의 `SwapOptions{SlippageBps, DeadlineSec}`. `nil` 이면 50 bps / 1800 초. `bridgesdk.Bps(0)` 처럼 명시하면 그 값 |
+| `Swap` | X1 · X3 의 `SwapOptions{SlippageBps, DeadlineSec}`. `nil` 이면 50 bps / 1800 초. `bridgesdk.Bps(0)` 처럼 명시하면 그 값. X1 은 네트워크의 DEX(메인넷 Uniswap V3, 테스트넷 Slipstream CL)로 스왑한다. 이는 네트워크 설정(`SwapConfig.Dex`, JSON `chains.one.swap.dex`)이 정하며 견적 옵션이 아니다. router · selector · 풀 키는 SDK 가 고른다 |
 | `X3` | X3 전용 `*X3Request` |
 | `Hop2FeeBuffer` | 멀티홉에서 두 번째 홉 수수료에 더할 여유분 (선택) |
 | `MaxTotalSpend` · `MinDelivered` | 직접 정하는 지출 상한 / 도착 하한 (선택) |
@@ -107,7 +107,7 @@ c, err := bridgesdk.NewClient(ctx, bridgesdk.Mainnet, &bridgesdk.ClientOptions{
 | `NewKeyedSigner` · `NewTxSignerFromOpts` | 개인 키 / `*bind.TransactOpts` 로 서명자 만들기 |
 | `ParseUnits` · `FormatUnits` | 소수 문자열 ↔ wei 변환 |
 | `HitsPriceLimit` | 견적한 스왑이 풀 유동성을 다 썼으면 true (`sqrtPriceX96After` 가 가격 한계값) |
-| `EncodeDestSwapExtraData` | 도착 시 브리지가 실행할 스왑의 extraData. `NativeIn` 이면 `router || multicall([exactInputSingle, refundETH])` 라서 일부만 체결돼도 남은 네이티브가 수령자에게 돌아간다 |
+| `EncodeDestSwapExtraData` | 도착 시 브리지가 실행할 스왑의 extraData(Uniswap V3 SwapRouter ABI 로 인코딩). `NativeIn` 이면 `router || multicall([exactInputSingle, refundETH])` 라서 일부만 체결돼도 남은 네이티브가 수령자에게 돌아간다 |
 
 `TransferHandle` 은 JS SDK 와 같은 JSON 형식이라 어느 SDK 로 만든 핸들이든 서로 추적할 수 있습니다.
 

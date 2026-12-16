@@ -1,7 +1,7 @@
 # SOURCES — 값의 출처와 확인 방법
 
 `networks.json` 의 모든 값은 아래 표의 행(`S-…`)에 연결된다. 재현은 `bash tools/probe.sh` (읽기 전용 `cast call` / `cast code` /
-`cast storage` / `cast chain-id`, 공개 RPC 만 사용). 확인일: **2026-10-27** (HyperEVM 메인넷 브리지·ONE 체인 메인넷 explorer/네이티브 심볼·ONE 체인 테스트넷 네이티브 심볼·메인넷 SwapBridgeRouter 는 **2026-10-28**, HyperEVM 메인넷 HyperCore 링크는 **2026-11-02**, 테스트넷 SwapBridgeRouter 는 **2026-12-15**).
+`cast storage` / `cast chain-id`, 공개 RPC 만 사용). 확인일: **2026-10-27** (HyperEVM 메인넷 브리지·ONE 체인 메인넷 explorer/네이티브 심볼·ONE 체인 테스트넷 네이티브 심볼·메인넷 SwapBridgeRouter 는 **2026-10-28**, HyperEVM 메인넷 HyperCore 링크는 **2026-11-02**, 테스트넷 SwapBridgeRouter·ONEUSD·Slipstream CL 은 **2026-12-15**).
 
 출처 종류: `onchain` = 온체인 읽기로 확인(명령·결과 기록) · `repo+onchain` = `bridge-contracts` 레포의 값이 온체인과 일치 ·
 `public-official` = 운영 주체의 공식 공개 문서(RPC·explorer·네이티브 심볼 한정) ·
@@ -67,6 +67,11 @@
 | S-T17 | HyperEVM BridgeExecutor `0x1ec3…764f` | onchain | `bridgeExecutor()` 일치; token + `transferToCoreFor`(`0x9438568d`) whitelist true |
 | S-T18 | HyperEVM 테스트넷 ONE `0xDD93…66bB` | onchain | `symbol()` `"ONE"`; `isCoreTokenIndexSet()` true; `coreUnit()` 1e10; pair(612044) 등록·미정지 |
 | S-T19 | HyperCore 시스템 주소 `0x2000…0Bda` | onchain | 토큰 `coreSystemAddress()` 일치 |
+| S-T20 | 테스트넷 ONEUSD `0x9364…55Fb` (`tokens.ONEUSD`) | onchain | 체인 612044 읽기 전용 확인 (2026-12-15): `symbol()` `"ONEUSD"`, `decimals()` 18; CL 풀 S-T24 의 `token0()` 과 일치 |
+| S-T21 | Slipstream CL SwapRouter `0x5F6B…A107` (`swap.cl.swapRouter`) | onchain | 2026-12-15: `factory()`=S-T23, `WETH9()`=S-T06; 코드에 CL `exactInputSingle` `0xa026383e`·`multicall` `0xac9650d8`·`refundETH` `0x12210e8a`·`sweepToken` `0xdf2ab5bb` 존재(V3 `0x414bf389` 없음); 허브 executor S-T03 `isWhitelistedTarget` true, `isMethodCheckEnabled` false; S-T10 의 `swapRouter()` 와 동일 |
+| S-T22 | Slipstream CL QuoterV2 `0x0Ab6…851b` (`swap.cl.quoterV2`) | onchain | 2026-12-15: `factory()`=S-T23, `WETH9()`=S-T06; `quoteExactInputSingle((USDTx, ONEUSD, 10e18, 200, 0))` (`0x9e7defe6`) → amountOut `10.0013e18`; S-T10 의 `quoter()` 와 동일 |
+| S-T23 | Slipstream CL Factory `0x38C3…9A3c` (`swap.cl.factory`) | onchain | 2026-12-15: router/quoter 의 `factory()`; `getPool(USDTx, ONEUSD, 200)` (`0x28af8d0b`) → S-T24 |
+| S-T24 | CL USDTx/ONEUSD 풀 `0x83c0…8842`, tickSpacing 200 (`swap.cl.x1Pool`) | onchain | 2026-12-15: `tickSpacing()` 200; `fee()` 0 (CL 풀의 fee 는 동적이므로 tickSpacing 을 fee 에서 유도하지 않는다); `token0()`=ONEUSD S-T20, `token1()`=USDTx S-T05; `factory()`=S-T23; `liquidity()` `1.1056e25` |
 
 ## 4. explorer · 네이티브 심볼 · info API (공식 문서)
 
@@ -85,7 +90,6 @@
 | `testnet.one.explorer` | `TODO(UNCONFIRMED)` | ONE 체인 테스트넷 explorer URL 미확인 |
 | `testnet.hyperevm.explorer` | `TODO(UNCONFIRMED)` | HyperEVM 테스트넷 explorer 공식 URL 미확인 |
 | `testnet.hyperevm.coreInfoApi` | `TODO(UNCONFIRMED)` | 공식 문서에서 테스트넷 info API URL 을 확인하지 못함 |
-| `testnet.one.tokens.ONEUSD`, `testnet.one.swap.x1Pool` | `TODO(UNCONFIRMED)` | 테스트넷 ONEUSD / USDTx-ONEUSD 풀 미발견 → X1 테스트넷 비활성 |
 
 ## 6. 테스트 방법
 

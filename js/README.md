@@ -73,7 +73,7 @@ new BridgeClient({
 | `recipient` | Receiving address (default for every hop) |
 | `recipients` | Per-hop recipients `{ onHub, dest, core }` (optional) |
 | `hypercore` | For R5, also deposit into HyperCore (X2) (optional) |
-| `swap` | `{ slippageBps, deadlineSec }` for X1 and X3. Defaults to 50 bps / 1800 seconds |
+| `swap` | `{ slippageBps, deadlineSec }` for X1 and X3. Defaults to 50 bps / 1800 seconds. X1 swaps on the DEX of the network (Uniswap V3 on mainnet, Slipstream CL on testnet), set by the network configuration (`chains.one.swap.dex`) and not by a quote option; the SDK picks the router, selector and pool key |
 | `x3` | X3 only: `{ tokenIn, tokenOut, poolFee, toChain }`. `poolFee` is the 3-byte pool key of the 1-hop swap path: the V3 fee tier, or the tick spacing on a Slipstream CL network |
 | `hop2FeeBuffer` | Extra margin added to the second-hop fee of a multihop route (optional) |
 | `limits` | `{ maxTotalSpend, minDelivered }`: your own spending cap and delivery floor (optional) |
@@ -107,7 +107,7 @@ new BridgeClient({
 
 Utilities: `parseUnits` · `formatUnits` · `jsonStringify` / `jsonParse` (serialisation of objects that contain `bigint`) · `getNetwork(name)` (reads the built-in settings) · `hitsPriceLimit(sqrtPriceX96After)` (true when a quoted swap ran out of pool liquidity).
 
-Custom destination swaps: `encodeDestSwapExtraData({ router, tokenIn, tokenOut, fee, recipient, deadline, amountIn, amountOutMinimum, nativeIn })` builds the extraData for a swap the bridge runs on arrival. With `nativeIn: true` it is `router || multicall([exactInputSingle, refundETH])`, so a partial fill returns the unswapped native coin to the recipient instead of leaving it on the router.
+Custom destination swaps: `encodeDestSwapExtraData({ router, tokenIn, tokenOut, fee, recipient, deadline, amountIn, amountOutMinimum, nativeIn })` builds the extraData for a swap the bridge runs on arrival (it encodes the Uniswap V3 SwapRouter ABI). With `nativeIn: true` it is `router || multicall([exactInputSingle, refundETH])`, so a partial fill returns the unswapped native coin to the recipient instead of leaving it on the router.
 
 ## Error handling
 

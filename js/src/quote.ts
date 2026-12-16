@@ -7,9 +7,11 @@ import {
   verifierAbi,
   v3PoolAbi,
   hyperTokenAbi,
+  clQuoterV2Abi,
 } from './abi/index.js';
 import type { Ctx } from './ctx.js';
 import {
+  checkPoolTickSpacing,
   encodeBridgeToken,
   encodeCoreExtraData,
   encodeForwardExtraData,
@@ -25,7 +27,7 @@ export { specFor } from './spec.js';
 export type { Spec } from './spec.js';
 import { InvalidOptionError, LimitViolationError, PreflightError, RequoteRequiredError } from './errors.js';
 import { coreAmounts, floorBps, hitsPriceLimit, multihopAmounts } from './math.js';
-import { NATIVE_TOKEN, configValue, requireConfigured, chainOf } from './networks.js';
+import { NATIVE_TOKEN, configValue, requireConfigured, chainOf, dexOf, dexPath, swapView } from './networks.js';
 import type { ChainKey } from './networks-types.js';
 import { readContract } from './rpc.js';
 import { Route } from './types.js';
@@ -36,6 +38,8 @@ export const verifierI = new Interface(verifierAbi as any);
 export const erc20I = new Interface(erc20Abi as any);
 export const quoterI = new Interface(quoterV2Abi as any);
 export const sbrI = new Interface(swapBridgeRouterAbi as any);
+/** Slipstream CL QuoterV2 (int24 tickSpacing); X1 on a network whose dex is 'cl' */
+export const clQuoterI = new Interface(clQuoterV2Abi as any);
 export const poolI = new Interface(v3PoolAbi as any);
 export const hyperTokenI = new Interface(hyperTokenAbi as any);
 
@@ -80,7 +84,11 @@ export async function buildQuote(ctx: Ctx, request: QuoteRequest, frozen?: Froze
   if ((req.x3 as { extraData?: string } | undefined)?.extraData !== undefined) throw new InvalidOptionError('x3.extraData is not supported (X3 supports extraData = 0x only)');
   const route = req.route;
   const spec = specFor(route, req);
-  requireConfigured(route, ctx.net, spec.required);
+  // X1 follows the network's dex: its required config paths are those of the active DEX (one.swap.* for V3, one.swap.cl.* for CL)
+  const x1Dex = spec.kind === 'x1' ? dexOf(ctx.net) : 'v3';
+  // CL additionally requires the factory (the preflight pool-identity check needs it); on V3 the factory stays optional
+  const required = x1Dex === 'cl' ? [...spec.required, 'one.swap.v3Factory'] : spec.required;
+  requireConfigured(route, ctx.net, required.map((p) => dexPath(x1Dex, p)));
   if (req.amount <= 0n) throw new RangeError('amount must be > 0');
   const chains = ctx.net.chains;
   const src = chainOf(ctx.net, spec.src);
@@ -222,22 +230,26 @@ export async function buildQuote(ctx: Ctx, request: QuoteRequest, frozen?: Froze
     hop1Kind = 'hubForward';
   } else if (spec.kind === 'x1') {
     const oneChain = chains.one;
-    const swapCfg = oneChain.swap!;
-    const pool = swapCfg.x1Pool!;
-    const router = getAddress(swapCfg.v3SwapRouter!);
+    const sv = swapView(ctx.net);
+    const router = getAddress(sv.router!);
+    if (sv.dex === 'cl') {
+      try { checkPoolTickSpacing(sv.tickSpacing); } catch (e) { throw new RangeError(`one.swap.cl.x1Pool: ${(e as Error).message}`); }
+    }
     const { slippageBps, deadlineSec } = swapOptions(req);
     deadline = frozen?.deadline ?? Math.floor(ctx.now() / 1000) + deadlineSec;
     const usdtx = getAddress(oneChain.tokens.USDTx!.address);
     const oneusd = getAddress(oneChain.tokens.ONEUSD!.address);
     await ctx.assertChain('one');
-    const q = await readContract<any>(ctx.rpc('one'), quoterI, getAddress(swapCfg.quoterV2!), 'quoteExactInputSingle', [[usdtx, oneusd, value, pool.fee, 0]]);
+    const q = sv.dex === 'cl'
+      ? await readContract<any>(ctx.rpc('one'), clQuoterI, getAddress(sv.quoter!), 'quoteExactInputSingle', [[usdtx, oneusd, value, sv.tickSpacing, 0]])
+      : await readContract<any>(ctx.rpc('one'), quoterI, getAddress(sv.quoter!), 'quoteExactInputSingle', [[usdtx, oneusd, value, sv.fee, 0]]);
     if (hitsPriceLimit(BigInt(q[1]))) {
       throw new PreflightError([{ level: 'error', code: 'X1_PARTIAL_FILL', message: `the USDTx/ONEUSD pool cannot absorb ${value}: the swap would stop at the price limit and swap only part of it`, hint: 'Pool liquidity is insufficient for this amount: lower it. A partial fill would deliver less ONEUSD and return the unswapped USDTx.' }]);
     }
     expectedSwapOut = BigInt(q[0]);
     amountOutMinimum = frozen?.amountOutMinimum ?? floorBps(expectedSwapOut, slippageBps);
     if (frozen && expectedSwapOut < amountOutMinimum) violated.push('swapOutputBelowFloor');
-    extraData = encodeX1ExtraData({ router, tokenIn: usdtx, tokenOut: oneusd, fee: pool.fee, recipient: rec.dest, deadline, amountIn: value, amountOutMinimum });
+    extraData = encodeX1ExtraData({ router, tokenIn: usdtx, tokenOut: oneusd, fee: sv.fee, recipient: rec.dest, deadline, amountIn: value, amountOutMinimum, ...(sv.dex === 'cl' ? { dex: 'cl' as const, tickSpacing: sv.tickSpacing } : {}) });
     hop1Kind = 'x1';
     destToChainId = chains.one.chainId;
   }

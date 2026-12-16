@@ -18,6 +18,7 @@ function overrideNetworks(): NetworksData {
   const nd: NetworksData = structuredClone(getNetworksData());
   const t = nd.networks.testnet.chains;
   t.one.bridge = A('a1000000001');
+  delete t.one.swap!.dex; delete t.one.swap!.cl; // the override suite exercises the Uniswap V3 path (the built-in testnet is Slipstream CL, see cl.test.ts)
   t.one.swap!.swapBridgeRouter = A('a1000000002');
   t.one.swap!.v3SwapRouter = A('a1000000003');
   t.one.swap!.quoterV2 = A('a1000000004');
@@ -35,7 +36,7 @@ function overrideWorld(nd: NetworksData = overrideNetworks()) {
   const usdt = c.bsc.tokens.USDT!.address, usdtx = c.one.tokens.USDTx!.address;
   w.setPair('bsc', c.one.chainId, usdt, usdtx, true);
   w.setFee('bsc', c.one.chainId, usdt, { min: 5n * E18, nf: 0n, rate: 0n });
-  w.execWhitelist.add(`one:${c.one.swap!.v3SwapRouter!.toLowerCase()}`);
+  w.execWhitelist.add(`one:${(c.one.swap!.cl?.swapRouter ?? c.one.swap!.v3SwapRouter)!.toLowerCase()}`); // the active DEX's router
   w.setBal('bsc', usdt, wallet.address, 1000n * E18);
   w.setBal('bsc', c.bsc.tokens.ONE!.address, wallet.address, 1000n * E18);
   w.setBal('one', TOKEN_A, wallet.address, 1000n * E18);
@@ -193,14 +194,14 @@ test('Layer split: a well-formed X1 tokenOut / fee that is not the client\'s ONE
 });
 
 const mismatchAt = (re: RegExp) => (e: any) => e instanceof NetworkMismatchError && !(e instanceof TypeError) && re.test(e.scope);
-test('an X1 quote from a client that kept the testnet router and filled in only ONEUSD + the X1 pool, given to a default testnet client (no ONEUSD, no pool), is NetworkMismatchError naming ONEUSD - not a TypeError', async () => {
+test('an X1 quote from a client that kept the testnet CL router and filled in only ONEUSD + the CL X1 pool, given to a default testnet client, is NetworkMismatchError naming ONEUSD - not a TypeError', async () => {
   const nd: NetworksData = structuredClone(getNetworksData());
   const t = nd.networks.testnet.chains;
   t.one.tokens.ONEUSD = { address: A('a1000000006'), symbol: 'ONEUSD', decimals: 18, kind: 'erc20' };
-  t.one.swap!.x1Pool = { tokenIn: t.one.tokens.USDTx!.address, tokenOut: A('a1000000006'), fee: 500, pool: A('a1000000007') };
+  t.one.swap!.cl!.x1Pool = { tokenIn: t.one.tokens.USDTx!.address, tokenOut: A('a1000000006'), tickSpacing: 200, pool: A('a1000000007') };
   const o = overrideWorld(nd);
   const q = (await overrideQuotes(o)).X1;
-  assert.equal(o.c.one.swap!.v3SwapRouter, getNetworksData().networks.testnet.chains.one.swap!.v3SwapRouter, 'the existing router was kept');
+  assert.equal(o.c.one.swap!.cl!.swapRouter, getNetworksData().networks.testnet.chains.one.swap!.cl!.swapRouter, 'the existing router was kept');
   assert.ok(openQuote(q));
   assert.equal(o.client.buildTx(q).data, q.tx.data, 'the issuing client accepts it');
   assert.throws(() => o.defaultClient.buildTx(q), mismatchAt(/ONEUSD/));

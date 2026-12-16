@@ -347,16 +347,19 @@ type ScanState struct {
 	Logs        []RawLog `json:"logs"`        // the relevant logs found so far; duplicates are ignored on resume
 }
 
-// X1Expect is the decoded X1 exactInputSingle call stored in the handle (numbers as decimal strings).
+// X1Expect is the decoded X1 exactInputSingle call stored in the handle (numbers as decimal strings). A Slipstream CL call sets Dex "cl" and
+// TickSpacing (Fee is then 0); both are omitted for a V3 call, so V3 handles keep their JSON shape.
 type X1Expect struct {
-	Router           string `json:"router"`
-	TokenIn          string `json:"tokenIn"`
-	TokenOut         string `json:"tokenOut"`
-	Fee              uint32 `json:"fee"`
-	Recipient        string `json:"recipient"`
-	Deadline         string `json:"deadline"`
-	AmountIn         string `json:"amountIn"`
-	AmountOutMinimum string `json:"amountOutMinimum"`
+	Router           string  `json:"router"`
+	TokenIn          string  `json:"tokenIn"`
+	TokenOut         string  `json:"tokenOut"`
+	Fee              uint32  `json:"fee"`
+	Recipient        string  `json:"recipient"`
+	Deadline         string  `json:"deadline"`
+	AmountIn         string  `json:"amountIn"`
+	AmountOutMinimum string  `json:"amountOutMinimum"`
+	Dex              DexKind `json:"dex,omitempty"`
+	TickSpacing      *int32  `json:"tickSpacing,omitempty"`
 }
 
 // X2Expect is the decoded X2 transferToCoreFor call stored in the handle. EncodedAmount is the amount the extraData asks for.

@@ -82,7 +82,7 @@ c, err := bridgesdk.NewClient(ctx, bridgesdk.Mainnet, &bridgesdk.ClientOptions{
 | `Sender` · `Recipient` | Sending / receiving address (default for every hop) |
 | `Recipients` | Per-hop recipients `{OnHub, Dest, Core}` (optional) |
 | `Hypercore` | For R5, also deposit into HyperCore (X2) (optional) |
-| `Swap` | `SwapOptions{SlippageBps, DeadlineSec}` for X1 and X3. `nil` means 50 bps / 1800 seconds; an explicit value such as `bridgesdk.Bps(0)` is used as given |
+| `Swap` | `SwapOptions{SlippageBps, DeadlineSec}` for X1 and X3. `nil` means 50 bps / 1800 seconds; an explicit value such as `bridgesdk.Bps(0)` is used as given. X1 swaps on the DEX of the network (Uniswap V3 on mainnet, Slipstream CL on testnet), set by the network configuration (`SwapConfig.Dex`, JSON `chains.one.swap.dex`) and not by a quote option; the SDK picks the router, selector and pool key |
 | `X3` | X3 only: `*X3Request` |
 | `Hop2FeeBuffer` | Extra margin added to the second-hop fee of a multihop route (optional) |
 | `MaxTotalSpend` · `MinDelivered` | Your own spending cap and delivery floor (optional) |
@@ -107,7 +107,7 @@ c, err := bridgesdk.NewClient(ctx, bridgesdk.Mainnet, &bridgesdk.ClientOptions{
 | `NewKeyedSigner` · `NewTxSignerFromOpts` | Creates a signer from a private key / from `*bind.TransactOpts` |
 | `ParseUnits` · `FormatUnits` | Converts between decimal strings and wei |
 | `HitsPriceLimit` | True when a quoted swap ran out of pool liquidity (`sqrtPriceX96After` at the price limit) |
-| `EncodeDestSwapExtraData` | extraData for a swap the bridge runs on arrival. With `NativeIn` it is `router || multicall([exactInputSingle, refundETH])`, so a partial fill returns the unswapped native coin to the recipient |
+| `EncodeDestSwapExtraData` | extraData for a swap the bridge runs on arrival (encodes the Uniswap V3 SwapRouter ABI). With `NativeIn` it is `router || multicall([exactInputSingle, refundETH])`, so a partial fill returns the unswapped native coin to the recipient |
 
 `TransferHandle` uses the same JSON format as the JS SDK, so either SDK can track a handle created by the other.
 

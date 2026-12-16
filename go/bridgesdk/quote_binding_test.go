@@ -254,9 +254,9 @@ func TestPartialClientConfigKeepsRouterAndFillsOnlyOneusdAndPool(t *testing.T) {
 	c := nd.Chains[ChainOne]
 	s := func(v string) *string { return &v }
 	c.Tokens["ONEUSD"] = &Token{Address: fakeAdr("a1000000006"), Symbol: s("ONEUSD"), Decimals: 18, Kind: "erc20"}
-	c.Swap.X1Pool = &X1Pool{TokenIn: c.Tokens["USDTx"].Address, TokenOut: fakeAdr("a1000000006"), Fee: 500, Pool: fakeAdr("a1000000007")}
+	c.Swap.CL.X1Pool = &CLX1Pool{TokenIn: c.Tokens["USDTx"].Address, TokenOut: fakeAdr("a1000000006"), TickSpacing: 200, Pool: fakeAdr("a1000000007")}
 	e := newEnv(t, nd)
-	if *nd.Chains[ChainOne].Swap.V3SwapRouter != *built.Chains[ChainOne].Swap.V3SwapRouter {
+	if *nd.Chains[ChainOne].Swap.CL.SwapRouter != *built.Chains[ChainOne].Swap.CL.SwapRouter {
 		t.Fatal("the existing router must be kept")
 	}
 	q := e.quotes(t)["X1"]

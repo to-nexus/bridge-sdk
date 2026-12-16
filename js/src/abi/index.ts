@@ -9,4 +9,8 @@ export { v3RouterAbi } from './v3Router.js';
 export { quoterV2Abi } from './quoterV2.js';
 export { v3FactoryAbi } from './v3Factory.js';
 export { v3PoolAbi } from './v3Pool.js';
+export { clRouterAbi } from './clRouter.js';
+export { clQuoterV2Abi } from './clQuoterV2.js';
+export { clFactoryAbi } from './clFactory.js';
+export { clPoolAbi } from './clPool.js';
 export { v3PeripheryAbi } from './v3Periphery.js';

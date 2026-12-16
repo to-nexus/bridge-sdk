@@ -54,6 +54,7 @@ type world struct {
 	coreUnit     *big.Int
 	x1Out        *big.Int
 	swapOut      *big.Int
+	clTicks      []int64  // int24 tickSpacing values received by the CL quoter / factory (in call order)
 	x1PriceAfter *big.Int // QuoterV2 sqrtPriceX96After for X1 (MinSqrtRatio + 1 = liquidity ran out); nil = 0
 	x3PriceAfter *big.Int // QuoterV2 sqrtPriceX96After of the X3 hop; nil = 0
 	approveFails bool
@@ -329,6 +330,39 @@ func (w *world) deployOneExtras() {
 			},
 		}})
 	}
+	if cl := sw.CL; cl != nil { // Slipstream CL periphery: int24 tickSpacing everywhere V3 has uint24 fee
+		if cl.QuoterV2 != nil {
+			ch.deploy(common.HexToAddress(*cl.QuoterV2), &fakeContract{abi: clQuoterABI, call: map[string]func([]interface{}, callCtx) ([]interface{}, error){
+				"quoteExactInputSingle": func(args []interface{}, _ callCtx) ([]interface{}, error) {
+					p := abi.ConvertType(args[0], new(clQuoteArgs)).(*clQuoteArgs)
+					w.clTicks = append(w.clTicks, p.TickSpacing.Int64())
+					return []interface{}{w.x1Out, orZero(w.x1PriceAfter), uint32(0), big.NewInt(100000)}, nil
+				},
+			}})
+		}
+		if cl.Factory != nil && cl.X1Pool != nil {
+			pool, ts := common.HexToAddress(cl.X1Pool.Pool), int64(cl.X1Pool.TickSpacing)
+			ch.deploy(common.HexToAddress(*cl.Factory), &fakeContract{abi: clFactoryABI, call: map[string]func([]interface{}, callCtx) ([]interface{}, error){
+				"getPool": func(args []interface{}, _ callCtx) ([]interface{}, error) {
+					got := args[2].(*big.Int).Int64()
+					w.clTicks = append(w.clTicks, got)
+					if w.poolMissing || got != ts {
+						return []interface{}{common.Address{}}, nil
+					}
+					return []interface{}{pool}, nil
+				},
+			}})
+		}
+		if cl.X1Pool != nil {
+			ts := cl.X1Pool.TickSpacing
+			ch.deploy(common.HexToAddress(cl.X1Pool.Pool), &fakeContract{abi: mergeABI(v3PoolABI, clPoolABI), call: map[string]func([]interface{}, callCtx) ([]interface{}, error){
+				"liquidity": func([]interface{}, callCtx) ([]interface{}, error) {
+					return []interface{}{new(big.Int).Lsh(big.NewInt(1), 90)}, nil
+				},
+				"tickSpacing": func([]interface{}, callCtx) ([]interface{}, error) { return []interface{}{big.NewInt(int64(ts))}, nil },
+			}})
+		}
+	}
 	if sw.SwapBridgeRouter != nil {
 		router := common.HexToAddress(*sw.SwapBridgeRouter)
 		status := func(s string) uint8 {
@@ -380,6 +414,26 @@ func (w *world) deployOneExtras() {
 				},
 			}})
 	}
+}
+
+// clQuoteArgs is the Slipstream CL QuoterV2 QuoteExactInputSingleParams as received by the fake quoter.
+type clQuoteArgs struct {
+	TokenIn           common.Address
+	TokenOut          common.Address
+	AmountIn          *big.Int
+	TickSpacing       *big.Int
+	SqrtPriceLimitX96 *big.Int
+}
+
+// mergeABI is one ABI holding the methods of several (a fake contract answers every method of the merged ABI).
+func mergeABI(abis ...*abi.ABI) *abi.ABI {
+	m := abi.ABI{Methods: map[string]abi.Method{}, Events: map[string]abi.Event{}, Errors: map[string]abi.Error{}}
+	for _, a := range abis {
+		for k, v := range a.Methods {
+			m.Methods[k] = v
+		}
+	}
+	return &m
 }
 
 func (w *world) checkBridge(k ChainKey, args []interface{}, from common.Address, msgValue *big.Int) (feeCfg, error) {

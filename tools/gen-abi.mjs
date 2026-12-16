@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Extracts ABIs from the forge artifacts (out/) of a checkout of github.com/to-nexus/bridge-contracts and generates:
 //   js/src/abi/*.ts, js/src/errors.generated.ts   (ABIs + selector -> error table, all custom errors)
-//   go/bridgesdk/abi_extra.json                   (Uniswap V3 fragments + forward-lib events, not in binding/go)
+//   go/bridgesdk/abi_extra.json                   (Uniswap V3 + Slipstream CL fragments + forward-lib events, not in binding/go)
 //   go/bridgesdk/errors_table.json                (same error table for the Go SDK)
 // BRIDGE_CONTRACTS_DIR (required) = that checkout, already built (`forge build`). Selectors are computed with `cast sig`.
 import { execFileSync } from 'node:child_process';
@@ -63,6 +63,25 @@ const abis = {
     { type: 'function', name: 'token0', stateMutability: 'view', inputs: [], outputs: [{ name: '', type: 'address' }] },
     { type: 'function', name: 'token1', stateMutability: 'view', inputs: [], outputs: [{ name: '', type: 'address' }] },
   ],
+  // Slipstream CL (testnet ONE chain): minimal hand-written fragments, verified by selector below (bridge-contracts does not ship the CL interfaces).
+  // Single-pool calls carry int24 tickSpacing where Uniswap V3 carries uint24 fee; the pool fee is dynamic, tickSpacing is the pool key.
+  clRouter: [{
+    type: 'function', name: 'exactInputSingle', stateMutability: 'payable',
+    inputs: [{ name: 'params', type: 'tuple', components: [
+      { name: 'tokenIn', type: 'address' }, { name: 'tokenOut', type: 'address' }, { name: 'tickSpacing', type: 'int24' }, { name: 'recipient', type: 'address' },
+      { name: 'deadline', type: 'uint256' }, { name: 'amountIn', type: 'uint256' }, { name: 'amountOutMinimum', type: 'uint256' }, { name: 'sqrtPriceLimitX96', type: 'uint160' },
+    ] }],
+    outputs: [{ name: 'amountOut', type: 'uint256' }],
+  }],
+  clQuoterV2: [{
+    type: 'function', name: 'quoteExactInputSingle', stateMutability: 'nonpayable',
+    inputs: [{ name: 'params', type: 'tuple', components: [
+      { name: 'tokenIn', type: 'address' }, { name: 'tokenOut', type: 'address' }, { name: 'amountIn', type: 'uint256' }, { name: 'tickSpacing', type: 'int24' }, { name: 'sqrtPriceLimitX96', type: 'uint160' },
+    ] }],
+    outputs: [{ name: 'amountOut', type: 'uint256' }, { name: 'sqrtPriceX96After', type: 'uint160' }, { name: 'initializedTicksCrossed', type: 'uint32' }, { name: 'gasEstimate', type: 'uint256' }],
+  }],
+  clFactory: [{ type: 'function', name: 'getPool', stateMutability: 'view', inputs: [{ name: 'tokenA', type: 'address' }, { name: 'tokenB', type: 'address' }, { name: 'tickSpacing', type: 'int24' }], outputs: [{ name: 'pool', type: 'address' }] }],
+  clPool: [{ type: 'function', name: 'tickSpacing', stateMutability: 'view', inputs: [], outputs: [{ name: '', type: 'int24' }] }],
   v3Periphery: [
     { type: 'function', name: 'factory', stateMutability: 'view', inputs: [], outputs: [{ name: '', type: 'address' }] },
     { type: 'function', name: 'WETH9', stateMutability: 'view', inputs: [], outputs: [{ name: '', type: 'address' }] },
@@ -79,6 +98,10 @@ const expectSel = [
   ['bridge', 'bridgeTokenForwarded', '0x55fd0776'],
   ['hyperToken', 'transferToCoreFor', '0x9438568d'],
   ['v3Periphery', 'factory', '0xc45a0155'],
+  ['clRouter', 'exactInputSingle', '0xa026383e'],
+  ['clQuoterV2', 'quoteExactInputSingle', '0x9e7defe6'],
+  ['clFactory', 'getPool', '0x28af8d0b'],
+  ['clPool', 'tickSpacing', '0xd0c93a7c'],
 ];
 for (const [k, n, sel] of expectSel) {
   const f = abis[k].find((x) => x.type === 'function' && x.name === n);
@@ -112,7 +135,7 @@ writeFileSync(resolve(kit, 'js/src/abi/index.ts'), header + names.map((k) => `ex
 writeFileSync(resolve(kit, 'js/src/errors.generated.ts'), `${header}export interface ErrorTableEntry { name: string; signature: string; inputs: { name: string; type: string }[]; hint: string | null }\nexport const errorTable: Record<string, ErrorTableEntry> = ${JSON.stringify(table, null, 2)};\n`);
 
 // ---- write Go
-const goExtra = { v3Router: abis.v3Router, quoterV2: abis.quoterV2, v3Factory: abis.v3Factory, v3Pool: abis.v3Pool, v3Periphery: abis.v3Periphery, forwardLibEvents: pick(forwardLib, { ev: ['ForwardInitiated', 'ForwardFailed'], errors: false }) };
+const goExtra = { v3Router: abis.v3Router, quoterV2: abis.quoterV2, v3Factory: abis.v3Factory, v3Pool: abis.v3Pool, clRouter: abis.clRouter, clQuoterV2: abis.clQuoterV2, clFactory: abis.clFactory, clPool: abis.clPool, v3Periphery: abis.v3Periphery, forwardLibEvents: pick(forwardLib, { ev: ['ForwardInitiated', 'ForwardFailed'], errors: false }) };
 writeFileSync(resolve(kit, 'go/bridgesdk/abi_extra.json'), JSON.stringify(goExtra, null, 2) + '\n');
 writeFileSync(resolve(kit, 'go/bridgesdk/errors_table.json'), JSON.stringify(table, null, 2) + '\n');
 console.log(`abis: ${names.join(', ')}; error selectors: ${Object.keys(table).length}`);

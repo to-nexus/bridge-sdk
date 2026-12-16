@@ -243,7 +243,8 @@ func classifyHop(in classifyInput) (*classified, error) {
 		return unsupported(fmt.Sprintf("finalized value %s != the decoded exactInputSingle amountIn %s", value, in.x1.AmountIn))
 	}
 	if ec != nil && ec.Success {
-		if !callIs(in.x1.Router, fmt.Sprintf("0x%x", ExactInputSingleSelector[:])) {
+		x1Sel := exactInputSelector(in.x1.Dex) // the DEX the handle's decoded call was built for
+		if !callIs(in.x1.Router, fmt.Sprintf("0x%x", x1Sel[:])) {
 			return unsupported(fmt.Sprintf("ExtraCallExecuted target/method (%s, 0x%x) is not exactInputSingle on %s", ec.TargetContract, ec.MethodID[:], in.x1.Router))
 		}
 		amount := "unknown"
@@ -256,9 +257,15 @@ func classifyHop(in classifyInput) (*classified, error) {
 			returned.Sub(fin.Value, ec.Consumed)
 		}
 		// the swap output goes to the decoded exactInputSingle recipient (NOT BridgeFinalized.to, which is the executor path)
-		return &classified{state: StateDelivered, token: in.x1.TokenOut, amount: amount, recipient: in.x1.Recipient, txHash: ecLog.TxHash.Hex(),
-			detail: map[string]string{"usdtxDelivered": value, "usdtxConsumed": ec.Consumed.String(), "usdtxReturned": returned.String(), "returnedTo": to,
-				"amountOutMinimum": in.x1.AmountOutMinimum, "bridgeFinalizedTo": to, "fee": fmt.Sprint(in.x1.Fee)}}, nil
+		detail := map[string]string{"usdtxDelivered": value, "usdtxConsumed": ec.Consumed.String(), "usdtxReturned": returned.String(), "returnedTo": to,
+			"amountOutMinimum": in.x1.AmountOutMinimum, "bridgeFinalizedTo": to}
+		// V3: the pool fee from the calldata. CL: the calldata carries only the tick spacing (the pool fee is dynamic), so no fee is reported
+		if in.x1.Dex == DexCL && in.x1.TickSpacing != nil {
+			detail["dex"], detail["tickSpacing"] = string(DexCL), fmt.Sprint(*in.x1.TickSpacing)
+		} else {
+			detail["fee"] = fmt.Sprint(in.x1.Fee)
+		}
+		return &classified{state: StateDelivered, token: in.x1.TokenOut, amount: amount, recipient: in.x1.Recipient, txHash: ecLog.TxHash.Hex(), detail: detail}, nil
 	}
 	reason := "extraCall-skipped"
 	if ec != nil {

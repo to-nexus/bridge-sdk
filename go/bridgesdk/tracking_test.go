@@ -4,6 +4,7 @@ package bridgesdk
 
 import (
 	"encoding/json"
+	"fmt"
 	"math/big"
 	"strings"
 	"testing"
@@ -217,6 +218,9 @@ func TestG4X1DecodedRecipientAndUnverified(t *testing.T) {
 	ok := clsIn(t, in([]RawLog{finalizedLog(t, 97, 0, tx, 0, n18(10), usdtxAdr, recipient), extraLogX1(t, 97, 0, true, n18(10), ret, tx, 1)}, x1Exp()))
 	if ok.state != StateDelivered || ok.recipient != x1Recipient.Hex() || ok.token != oneUSD || ok.amount != n18(9).String() || ok.detail["bridgeFinalizedTo"] != recipient.Hex() {
 		t.Fatalf("ok %+v", ok)
+	}
+	if _, hasDex := ok.detail["dex"]; ok.detail["fee"] != fmt.Sprint(x1Exp().Fee) || hasDex || ok.detail["tickSpacing"] != "" { // V3 detail unchanged
+		t.Fatalf("V3 X1 detail must carry the fee only: %v", ok.detail)
 	}
 	if ok.detail["usdtxConsumed"] != n18(10).String() || ok.detail["usdtxReturned"] != "0" {
 		t.Fatalf("full fill detail %+v", ok.detail)

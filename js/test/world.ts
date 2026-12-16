@@ -1,6 +1,6 @@
 // A tiny deterministic "world": three FakeChains with just enough contract behaviour for the SDK state machine.
 import { Interface, getAddress } from 'ethers';
-import { bridgeAbi, erc20Abi, executorAbi, quoterV2Abi, swapBridgeRouterAbi, verifierAbi, hyperTokenAbi, v3PoolAbi } from '../src/abi/index.js';
+import { bridgeAbi, clFactoryAbi, clPoolAbi, clQuoterV2Abi, erc20Abi, executorAbi, quoterV2Abi, swapBridgeRouterAbi, verifierAbi, hyperTokenAbi, v3PoolAbi } from '../src/abi/index.js';
 import type { ClientOptions } from '../src/ctx.js';
 import { expectedBridgeAmount } from '../src/math.js';
 import { splitX3Path } from '../src/encoding.js';
@@ -18,6 +18,9 @@ export const sbrI = new Interface(swapBridgeRouterAbi as any);
 export const hyperI = new Interface(hyperTokenAbi as any);
 export const v3RouterI = new Interface([]);
 export const poolI = new Interface(v3PoolAbi as any);
+export const clQuoterI = new Interface(clQuoterV2Abi as any);
+export const clFactoryI = new Interface(clFactoryAbi as any);
+export const clPoolI = new Interface([...(v3PoolAbi as any), ...(clPoolAbi as any)]); // liquidity() + tickSpacing()
 export const v3FactoryI = new Interface(['function getPool(address,address,uint24) view returns (address)']);
 
 export const SENDER = getAddress('0x1111111111111111111111111111111111111111');
@@ -50,6 +53,7 @@ export class World {
   coreUnit = 10n ** 10n;
   x1Out = 1_000_000_000_000_000_000n; // quoter output per call (set per test)
   swapOut = 100n * E18; // SwapBridgeRouter quote swap output
+  clTicks: number[] = []; // int24 tickSpacing values received by the CL quoter / factory (in call order)
   x1PriceAfter = 0n; // QuoterV2 sqrtPriceX96After for X1 (MIN_SQRT_RATIO + 1 = liquidity ran out)
   x3PriceAfter = 0n; // QuoterV2 sqrtPriceX96After of the X3 hop
   approveFails = false;
@@ -198,6 +202,23 @@ export class World {
       this.chains.one.deploy(sw.v3Factory, { iface: v3FactoryI, call: { getPool: () => (w.poolMissing ? '0x0000000000000000000000000000000000000000' : pool.pool) } });
     }
     if (sw?.x1Pool) this.chains.one.deploy(sw.x1Pool.pool, { iface: poolI, call: { liquidity: () => 10n ** 27n, fee: () => 0, token0: () => NATIVE, token1: () => NATIVE } });
+    const cl = sw?.cl;
+    if (cl) { // Slipstream CL periphery: int24 tickSpacing everywhere V3 has uint24 fee
+      if (cl.quoterV2) {
+        this.chains.one.deploy(cl.quoterV2, {
+          iface: clQuoterI,
+          call: { quoteExactInputSingle: ([p]) => { w.clTicks.push(Number(p.tickSpacing ?? p[3])); return [w.x1Out, w.x1PriceAfter, 0, 100000n]; } },
+        });
+      }
+      if (cl.factory && cl.x1Pool) {
+        const pool = cl.x1Pool;
+        this.chains.one.deploy(cl.factory, {
+          iface: clFactoryI,
+          call: { getPool: ([, , ts]) => { w.clTicks.push(Number(ts)); return w.poolMissing || Number(ts) !== pool.tickSpacing ? '0x0000000000000000000000000000000000000000' : pool.pool; } },
+        });
+      }
+      if (cl.x1Pool) this.chains.one.deploy(cl.x1Pool.pool, { iface: clPoolI, call: { liquidity: () => 10n ** 27n, fee: () => 0, token0: () => NATIVE, token1: () => NATIVE, tickSpacing: () => cl.x1Pool!.tickSpacing } });
+    }
     if (sw?.swapBridgeRouter) {
       const router = sw.swapBridgeRouter;
       this.chains.one.deploy(router, {

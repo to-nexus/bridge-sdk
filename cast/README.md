@@ -38,7 +38,7 @@ FROM=0xYourAddress AMOUNT=10 NETWORK=testnet SEND=1 PRIVATE_KEY=... ./r1.sh
 | `r4.sh` | R4 HyperEVM → ONE |
 | `r5.sh` | R5 BSC → ONE → HyperEVM (`CORE_RECIPIENT` 를 주면 X2: BSC → ONE → HyperEVM → HyperCore) |
 | `r6.sh` | R6 HyperEVM → ONE → BSC |
-| `x1.sh` | X1 BSC USDT → ONEUSD (풀 유동성이 모자라 일부만 체결될 견적이면 `X1_PARTIAL_FILL` 로 멈춤) |
+| `x1.sh` | X1 BSC USDT → ONEUSD (풀 유동성이 모자라 일부만 체결될 견적이면 `X1_PARTIAL_FILL` 로 멈춤). 메인넷은 Uniswap V3, **테스트넷은 Slipstream CL**(`env.testnet.sh` 의 `ONE_DEX=cl`: CL router · `exactInputSingle` `0xa026383e` · tickSpacing 200) |
 | `x3.sh` | X3 ONE 체인에서 스왑 후 브리지 (일부만 체결될 견적이면 `X3_PARTIAL_FILL` 로 멈춤) |
 | `track.sh <chainId> <txhash>` | 전송 상태 조회 (읽기 전용) |
 

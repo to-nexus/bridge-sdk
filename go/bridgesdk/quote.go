@@ -136,6 +136,19 @@ func (c *Client) buildQuote(ctx context.Context, reqIn QuoteRequest, fz *frozenQ
 	if err != nil {
 		return nil, err
 	}
+	// X1 follows the network's DEX: its required config paths are those of the active DEX (one.swap.* for V3, one.swap.cl.* for CL)
+	dex := DexV3
+	if spec.kind == KindX1 {
+		if dex, err = c.net.Dex(); err != nil {
+			return nil, err
+		}
+		if dex == DexCL { // CL additionally requires the factory (the preflight pool-identity check needs it); on V3 the factory stays optional
+			spec.required = append(spec.required, "one.swap.v3Factory")
+		}
+		for i, p := range spec.required {
+			spec.required[i] = dexPath(dex, p)
+		}
+	}
 	if err := c.net.requireConfigured(req.Route, spec.required); err != nil {
 		return nil, err
 	}
@@ -384,8 +397,13 @@ func (c *Client) buildQuote(ctx context.Context, reqIn QuoteRequest, fz *frozenQ
 		hop1Kind = HopHubForward
 	case spec.kind == KindX1:
 		oneChain := chains[ChainOne]
-		pool := oneChain.Swap.X1Pool
-		router := addr(oneChain.Swap.V3SwapRouter)
+		sv := swapViewOf(c.net)
+		router := addr(sv.router)
+		if dex == DexCL {
+			if err := checkPoolTickSpacing(int64(sv.tickSpacing)); err != nil {
+				return nil, fmt.Errorf("one.swap.cl.x1Pool: %w", err)
+			}
+		}
 		deadline = uint64(c.now().Unix()) + deadlineSec
 		if fz != nil {
 			deadline = fz.deadline
@@ -401,7 +419,19 @@ func (c *Client) buildQuote(ctx context.Context, reqIn QuoteRequest, fz *frozenQ
 			Fee               *big.Int
 			SqrtPriceLimitX96 *big.Int
 		}
-		qo, err := c.callABI(ctx, ChainOne, quoterABI, addr(oneChain.Swap.QuoterV2), "quoteExactInputSingle", nil, quoteParams{usdtx, oneusd, value, u(uint64(pool.Fee)), new(big.Int)})
+		type clQuoteParams struct {
+			TokenIn           common.Address
+			TokenOut          common.Address
+			AmountIn          *big.Int
+			TickSpacing       *big.Int
+			SqrtPriceLimitX96 *big.Int
+		}
+		var qo []interface{}
+		if dex == DexCL {
+			qo, err = c.callABI(ctx, ChainOne, clQuoterABI, addr(sv.quoter), "quoteExactInputSingle", nil, clQuoteParams{usdtx, oneusd, value, big.NewInt(int64(sv.tickSpacing)), new(big.Int)})
+		} else {
+			qo, err = c.callABI(ctx, ChainOne, quoterABI, addr(sv.quoter), "quoteExactInputSingle", nil, quoteParams{usdtx, oneusd, value, u(uint64(sv.fee)), new(big.Int)})
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -418,7 +448,11 @@ func (c *Client) buildQuote(ctx context.Context, reqIn QuoteRequest, fz *frozenQ
 				violated = append(violated, "swapOutputBelowFloor")
 			}
 		}
-		extraData, err = EncodeX1ExtraData(X1Input{Router: router, TokenIn: usdtx, TokenOut: oneusd, Fee: pool.Fee, Recipient: dest, Deadline: deadline, AmountIn: value, AmountOutMinimum: amountOutMin})
+		x1in := X1Input{Router: router, TokenIn: usdtx, TokenOut: oneusd, Fee: sv.fee, Recipient: dest, Deadline: deadline, AmountIn: value, AmountOutMinimum: amountOutMin}
+		if dex == DexCL {
+			x1in.Dex, x1in.TickSpacing = DexCL, sv.tickSpacing
+		}
+		extraData, err = EncodeX1ExtraData(x1in)
 		if err != nil {
 			return nil, err
 		}

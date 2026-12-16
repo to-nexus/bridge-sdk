@@ -81,16 +81,18 @@ func EncodeCoreExtraData(i CoreInput) ([]byte, error) {
 	return PackExtraData(i.Token, call), nil
 }
 
-// X1Input is the swap executed on the hub after hop 1 arrives (exactInputSingle on the V3 swap router).
+// X1Input is the swap executed on the hub after hop 1 arrives (exactInputSingle on the swap router of the configured DEX).
 type X1Input struct {
-	Router           common.Address // V3 swap router that is called
+	Router           common.Address // swap router that is called (V3 SwapRouter, or the Slipstream CL SwapRouter when Dex is "cl")
 	TokenIn          common.Address
 	TokenOut         common.Address
-	Fee              uint32         // pool fee tier
+	Fee              uint32         // V3 pool fee tier (ignored when Dex is "cl")
 	Recipient        common.Address // receives the swap output
 	Deadline         uint64         // unix timestamp in seconds
 	AmountIn         *big.Int       // must equal the bridged value
 	AmountOutMinimum *big.Int       // minimum swap output
+	Dex              DexKind        // "" or "v3" = Uniswap V3 (selector 0x414bf389); "cl" = Slipstream CL (selector 0xa026383e)
+	TickSpacing      int32          // CL pool tick spacing, int24 range (used only when Dex is "cl")
 }
 
 type exactInputSingleParams struct {
@@ -104,8 +106,63 @@ type exactInputSingleParams struct {
 	SqrtPriceLimitX96 *big.Int
 }
 
-// EncodeX1ExtraData: V3 SwapRouter || exactInputSingle((tokenIn, tokenOut, fee, recipient, deadline, amountIn, amountOutMinimum, 0))
+// clExactInputSingleParams is the Slipstream CL ExactInputSingleParams (int24 tickSpacing in place of uint24 fee).
+type clExactInputSingleParams struct {
+	TokenIn           common.Address
+	TokenOut          common.Address
+	TickSpacing       *big.Int
+	Recipient         common.Address
+	Deadline          *big.Int
+	AmountIn          *big.Int
+	AmountOutMinimum  *big.Int
+	SqrtPriceLimitX96 *big.Int
+}
+
+// checkInt24 rejects a tick spacing outside the int24 range of the ABI (the encoder never truncates).
+func checkInt24(tickSpacing int64) error {
+	if tickSpacing < MinInt24 || tickSpacing > MaxInt24 {
+		return fmt.Errorf("tickSpacing %d is outside the int24 range [%d, %d]", tickSpacing, MinInt24, MaxInt24)
+	}
+	return nil
+}
+
+// checkPoolTickSpacing is checkInt24 plus the rule for a real pool: its tick spacing is > 0.
+func checkPoolTickSpacing(tickSpacing int64) error {
+	if err := checkInt24(tickSpacing); err != nil {
+		return err
+	}
+	if tickSpacing <= 0 {
+		return fmt.Errorf("tickSpacing %d must be > 0", tickSpacing)
+	}
+	return nil
+}
+
+func checkDex(d DexKind) error {
+	if d != "" && d != DexV3 && d != DexCL {
+		return fmt.Errorf("unknown dex %q (expected %q or %q)", d, DexV3, DexCL)
+	}
+	return nil
+}
+
+// EncodeX1ExtraData: swap router || exactInputSingle((tokenIn, tokenOut, fee | tickSpacing, recipient, deadline, amountIn, amountOutMinimum, 0)).
+// V3 (default) encodes uint24 fee; Dex "cl" encodes int24 TickSpacing (two's complement for negative values; the int24 range is enforced).
 func EncodeX1ExtraData(i X1Input) ([]byte, error) {
+	if err := checkDex(i.Dex); err != nil {
+		return nil, err
+	}
+	if i.Dex == DexCL {
+		if err := checkInt24(int64(i.TickSpacing)); err != nil {
+			return nil, err
+		}
+		call, err := clRouterABI.Pack("exactInputSingle", clExactInputSingleParams{
+			TokenIn: i.TokenIn, TokenOut: i.TokenOut, TickSpacing: big.NewInt(int64(i.TickSpacing)), Recipient: i.Recipient, Deadline: u(i.Deadline),
+			AmountIn: i.AmountIn, AmountOutMinimum: i.AmountOutMinimum, SqrtPriceLimitX96: new(big.Int),
+		})
+		if err != nil {
+			return nil, err
+		}
+		return PackExtraData(i.Router, call), nil
+	}
 	call, err := v3RouterABI.Pack("exactInputSingle", exactInputSingleParams{
 		TokenIn: i.TokenIn, TokenOut: i.TokenOut, Fee: u(uint64(i.Fee)), Recipient: i.Recipient, Deadline: u(i.Deadline),
 		AmountIn: i.AmountIn, AmountOutMinimum: i.AmountOutMinimum, SqrtPriceLimitX96: new(big.Int),
@@ -116,19 +173,23 @@ func EncodeX1ExtraData(i X1Input) ([]byte, error) {
 	return PackExtraData(i.Router, call), nil
 }
 
-// DestSwapInput is a swap the BridgeExecutor runs on the destination chain (V3 swap router, exactInputSingle, sqrtPriceLimitX96 = 0).
+// DestSwapInput is a swap the BridgeExecutor runs on the destination chain (Uniswap V3 SwapRouter ABI, exactInputSingle, sqrtPriceLimitX96 = 0).
+// The embedded X1Input.Dex must be empty or "v3" (the Slipstream CL variant is not supported here); TickSpacing is ignored.
 type DestSwapInput struct {
 	X1Input
 	// NativeIn: the bridge delivers the native coin and the executor forwards it as msg.value; TokenIn must then be the wrapped native token (WCROSS)
 	NativeIn bool
 }
 
-// EncodeDestSwapExtraData builds the extraData for a destination-chain swap.
+// EncodeDestSwapExtraData builds the extraData for a destination-chain swap (it encodes the Uniswap V3 SwapRouter ABI).
 //   - ERC20 in: router || exactInputSingle(...), same as X1. The executor pays the recipient whatever input the swap did not use.
 //   - native in: router || multicall([exactInputSingle(...), refundETH()]). The router does not return unused native value on its own: if the
 //     pool runs out of liquidity, the rest stays on the router, where anyone can take it with refundETH. refundETH sends it back to the
 //     executor, which pays it to the recipient.
 func EncodeDestSwapExtraData(i DestSwapInput) ([]byte, error) {
+	if i.Dex != "" && i.Dex != DexV3 {
+		return nil, fmt.Errorf("destination swaps encode the Uniswap V3 SwapRouter ABI only (dex %q)", i.Dex)
+	}
 	swap, err := v3RouterABI.Pack("exactInputSingle", exactInputSingleParams{
 		TokenIn: i.TokenIn, TokenOut: i.TokenOut, Fee: u(uint64(i.Fee)), Recipient: i.Recipient, Deadline: u(i.Deadline),
 		AmountIn: i.AmountIn, AmountOutMinimum: i.AmountOutMinimum, SqrtPriceLimitX96: new(big.Int),

@@ -52,6 +52,37 @@ type X1Pool struct {
 	Pool     string `json:"pool"`
 }
 
+// DexKind names the ONE chain DEX that X1 uses (X3 always uses SwapConfig.SwapBridgeRouter).
+type DexKind string
+
+const (
+	DexV3 DexKind = "v3" // Uniswap V3 (single-pool calls carry uint24 fee); the default when SwapConfig.Dex is empty
+	DexCL DexKind = "cl" // Slipstream concentrated liquidity (single-pool calls carry int24 tickSpacing)
+)
+
+// Int24 range of a Slipstream tick spacing in the ABI.
+const (
+	MinInt24 = -(1 << 23)
+	MaxInt24 = 1<<23 - 1
+)
+
+// CLX1Pool is the Slipstream CL pool used by X1. TickSpacing is the pool key (read from pool.tickSpacing()); the CL pool fee is dynamic and is
+// never used to derive it.
+type CLX1Pool struct {
+	TokenIn     string `json:"tokenIn"`
+	TokenOut    string `json:"tokenOut"`
+	TickSpacing int32  `json:"tickSpacing"`
+	Pool        string `json:"pool"`
+}
+
+// CLSwapConfig holds the Slipstream CL contracts of a chain (used by X1 when SwapConfig.Dex is "cl"). A nil field means not configured.
+type CLSwapConfig struct {
+	SwapRouter *string   `json:"swapRouter"`
+	QuoterV2   *string   `json:"quoterV2"`
+	Factory    *string   `json:"factory"`
+	X1Pool     *CLX1Pool `json:"x1Pool"`
+}
+
 // SwapConfig holds the swap contracts of a chain. A nil field means the contract is not configured on this network; routes that need it are
 // refused with *AddressNotConfiguredError.
 type SwapConfig struct {
@@ -60,6 +91,52 @@ type SwapConfig struct {
 	V3Factory        *string `json:"v3Factory"`
 	SwapBridgeRouter *string `json:"swapBridgeRouter"`
 	X1Pool           *X1Pool `json:"x1Pool"`
+	// Dex selects the DEX for X1: "" or "v3" = the V3 fields above, "cl" = the contracts in CL.
+	Dex DexKind       `json:"dex,omitempty"`
+	CL  *CLSwapConfig `json:"cl,omitempty"`
+}
+
+// UnmarshalJSON decodes a swap block and refuses an explicitly present but invalid "dex" (null, "" or anything but "v3" / "cl"): the default "v3"
+// applies only when the key is absent.
+//
+// Decoding into an existing value keeps encoding/json's merge semantics (omitted fields keep their value, nested objects merge): the decode runs on a
+// deep copy of the receiver and the receiver is assigned only when everything succeeded, so a failed decode leaves it (and every value sharing its
+// pointers) untouched.
+func (s *SwapConfig) UnmarshalJSON(b []byte) error {
+	type plain SwapConfig // no methods: avoids recursion
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(b, &keys); err != nil {
+		return err
+	}
+	if raw, present := keys["dex"]; present {
+		var d string
+		if err := json.Unmarshal(raw, &d); err != nil || (DexKind(d) != DexV3 && DexKind(d) != DexCL) {
+			return fmt.Errorf("one.swap.dex must be %q or %q when present, got %s", DexV3, DexCL, string(raw))
+		}
+	}
+	var cp plain
+	if s != nil {
+		cur, err := json.Marshal(plain(*s))
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal(cur, &cp); err != nil { // cp shares no pointer with the receiver
+			return err
+		}
+	}
+	if err := json.Unmarshal(b, &cp); err != nil {
+		return err
+	}
+	*s = SwapConfig(cp)
+	return nil
+}
+
+// DexKind returns the configured DEX ("v3" when unset). It does not validate the value; see NetworkData.Dex.
+func (s *SwapConfig) DexKind() DexKind {
+	if s == nil || s.Dex == "" {
+		return DexV3
+	}
+	return s.Dex
 }
 
 // ChainConfig is the configuration of one chain. Pointer fields are nil when the value is not configured on this network.
@@ -127,10 +204,117 @@ func GetNetwork(name NetworkName) (*NetworkData, error) {
 	return n, nil
 }
 
+// Dex returns the DEX of the ONE chain ("v3" when unset or when the chain has no swap block). An unknown value is an error.
+func (n *NetworkData) Dex() (DexKind, error) {
+	one := n.Chains[ChainOne]
+	if one == nil || one.Swap == nil {
+		return DexV3, nil
+	}
+	switch d := one.Swap.DexKind(); d {
+	case DexV3, DexCL:
+		return d, nil
+	default:
+		return "", fmt.Errorf("one.swap.dex must be %q or %q, got %q", DexV3, DexCL, d)
+	}
+}
+
+// dexPath maps a V3 swap config path to the path of the same role under the configured DEX (identity for V3 and for every other path).
+func dexPath(dex DexKind, p string) string {
+	if dex != DexCL {
+		return p
+	}
+	switch p {
+	case "one.swap.v3SwapRouter":
+		return "one.swap.cl.swapRouter"
+	case "one.swap.quoterV2":
+		return "one.swap.cl.quoterV2"
+	case "one.swap.v3Factory":
+		return "one.swap.cl.factory"
+	case "one.swap.x1Pool":
+		return "one.swap.cl.x1Pool"
+	}
+	return p
+}
+
+// swapView is the ONE chain X1 swap configuration of the ACTIVE DEX: the V3 fields, or the CL block. Nil pointers = not configured.
+type swapView struct {
+	dex         DexKind
+	router      *string // V3 SwapRouter | CL SwapRouter (the X1 extraCall target)
+	quoter      *string
+	factory     *string
+	pool        *string // X1 pool address
+	fee         uint32  // V3 X1 pool fee
+	tickSpacing int32   // CL X1 pool tick spacing
+}
+
+// swapViewOf resolves the active DEX of a network configuration. An invalid dex value yields a view with no contracts (every route that needs
+// one is then refused), so callers that must report the reason call NetworkData.Dex first.
+func swapViewOf(n *NetworkData) swapView {
+	dex, err := n.Dex()
+	v := swapView{dex: dex}
+	if err != nil {
+		return v
+	}
+	one := n.Chains[ChainOne]
+	if one == nil || one.Swap == nil {
+		return v
+	}
+	sw := one.Swap
+	if dex == DexCL {
+		if sw.CL != nil {
+			v.router, v.quoter, v.factory = sw.CL.SwapRouter, sw.CL.QuoterV2, sw.CL.Factory
+			if sw.CL.X1Pool != nil {
+				v.pool, v.tickSpacing = &sw.CL.X1Pool.Pool, sw.CL.X1Pool.TickSpacing
+			}
+		}
+		return v
+	}
+	v.router, v.quoter, v.factory = sw.V3SwapRouter, sw.QuoterV2, sw.V3Factory
+	if sw.X1Pool != nil {
+		v.pool, v.fee = &sw.X1Pool.Pool, sw.X1Pool.Fee
+	}
+	return v
+}
+
+// SwapView is the ONE chain X1 swap configuration of the ACTIVE DEX (the Go counterpart of the JS `swapView` export): the V3 fields, or the
+// `cl` block. An empty string means not configured. Fee is set for V3, TickSpacing for CL.
+type SwapView struct {
+	Dex         DexKind
+	Router      string // X1 extraCall target: V3 SwapRouter | Slipstream CL SwapRouter
+	Quoter      string
+	Factory     string
+	Pool        string // X1 pool address
+	Fee         uint32 // V3 X1 pool fee
+	TickSpacing int32  // CL X1 pool tick spacing
+}
+
+// SwapView resolves the active DEX of the network configuration. An invalid dex value is returned as the error.
+func (n *NetworkData) SwapView() (SwapView, error) {
+	if _, err := n.Dex(); err != nil {
+		return SwapView{}, err
+	}
+	v := swapViewOf(n)
+	s := func(p *string) string {
+		if p == nil {
+			return ""
+		}
+		return *p
+	}
+	return SwapView{Dex: v.dex, Router: s(v.router), Quoter: s(v.quoter), Factory: s(v.factory), Pool: s(v.pool), Fee: v.fee, TickSpacing: v.tickSpacing}, nil
+}
+
+// exactInputSelector is the exactInputSingle selector of the DEX's swap router.
+func exactInputSelector(dex DexKind) [4]byte {
+	if dex == DexCL {
+		return CLExactInputSingleSelector
+	}
+	return ExactInputSingleSelector
+}
+
 // Chain returns the chain configuration.
 func (n *NetworkData) Chain(k ChainKey) *ChainConfig { return n.Chains[k] }
 
-// ConfigValue resolves a dotted path such as "hyperevm.bridge", "one.swap.swapBridgeRouter" or "bsc.tokens.USDT".
+// ConfigValue resolves a dotted path such as "hyperevm.bridge", "one.swap.swapBridgeRouter", "one.swap.cl.swapRouter" or "bsc.tokens.USDT".
 // It returns nil when the value is null/unconfigured.
 func (n *NetworkData) ConfigValue(path string) *string {
 	parts := strings.Split(path, ".")
@@ -167,6 +351,23 @@ func (n *NetworkData) ConfigValue(path string) *string {
 		case "x1Pool":
 			if c.Swap.X1Pool != nil {
 				return &c.Swap.X1Pool.Pool
+			}
+		}
+	case len(rest) == 3 && rest[0] == "swap" && rest[1] == "cl":
+		if c.Swap == nil || c.Swap.CL == nil {
+			return nil
+		}
+		cl := c.Swap.CL
+		switch rest[2] {
+		case "swapRouter":
+			return cl.SwapRouter
+		case "quoterV2":
+			return cl.QuoterV2
+		case "factory":
+			return cl.Factory
+		case "x1Pool":
+			if cl.X1Pool != nil {
+				return &cl.X1Pool.Pool
 			}
 		}
 	}

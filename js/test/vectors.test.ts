@@ -5,8 +5,9 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   AddressNotConfiguredError, BridgeClient, Route, coreAmounts, encodeBridgeToken, encodeCoreExtraData, encodeForwardExtraData, encodeSwapBridge,
-  encodeX1ExtraData, expectedBridgeAmount, floorBps, multihopAmounts, resolveForwardAmounts,
+  encodeX1ExtraData, expectedBridgeAmount, floorBps, getNetworksData, multihopAmounts, resolveForwardAmounts,
 } from '../src/index.js';
+import type { NetworksData } from '../src/index.js';
 
 const V = JSON.parse(readFileSync(new URL('../../test/vectors.json', import.meta.url), 'utf8'));
 const big = (s: string) => BigInt(s);
@@ -159,6 +160,14 @@ test('config: routes with null values are refused at quote() - before any RPC, a
   }
   // the mainnet SwapBridgeRouter is configured: X3 gets past the config gate and fails only for lack of a provider
   await assert.rejects(() => c.quote({ ...base, route: Route.SWAP_BRIDGE, x3: { tokenIn: 'native', tokenOut: '0x3333333333333333333333333333333333333333', poolFee: 0, toChain: 'bsc' } }), (e: any) => !(e instanceof AddressNotConfiguredError), 'X3');
+  // testnet X1 (Slipstream CL) is configured: it gets past the config gate and fails only for lack of a provider
   const t = new BridgeClient({ network: 'testnet', providers });
-  await assert.rejects(() => t.quote({ ...base, route: Route.BSC_USDT_TO_ONEUSD }), (e: any) => e instanceof AddressNotConfiguredError && /ONEUSD/.test(e.field));
+  await assert.rejects(() => t.quote({ ...base, route: Route.BSC_USDT_TO_ONEUSD }), (e: any) => !(e instanceof AddressNotConfiguredError), 'X1 testnet');
+  // a CL network without its X1 pool / router / quoter is refused at the gate, naming the path of the ACTIVE dex
+  for (const key of ['x1Pool', 'swapRouter', 'quoterV2', 'factory'] as const) {
+    const nd = structuredClone(getNetworksData()) as NetworksData;
+    (nd.networks.testnet.chains.one.swap!.cl as any)[key] = null;
+    const tc = new BridgeClient({ network: 'testnet', providers, networksData: nd });
+    await assert.rejects(() => tc.quote({ ...base, route: Route.BSC_USDT_TO_ONEUSD }), (e: any) => e instanceof AddressNotConfiguredError && e.field === `one.swap.cl.${key}`, key);
+  }
 });

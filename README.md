@@ -21,7 +21,7 @@ Network settings (chain IDs, RPC endpoints, contract addresses) are built into t
 | R4 | HyperEVM → ONE | ONE token on HyperEVM → native ONE | `HYPEREVM_TO_ONE` | `RouteHyperEVMToOne` | ✅ | ✅ |
 | R5 | BSC → ONE → HyperEVM | Two hops in a single request (multihop) | `BSC_TO_ONE_TO_HYPEREVM` | `RouteBSCToOneToHyperEVM` | ✅ | ✅ |
 | R6 | HyperEVM → ONE → BSC | Two hops in a single request (multihop) | `HYPEREVM_TO_ONE_TO_BSC` | `RouteHyperEVMToOneToBSC` | ✅ | ✅ |
-| X1 | BSC USDT → ONEUSD | Swaps to ONEUSD automatically on arrival on the ONE chain | `BSC_USDT_TO_ONEUSD` | `RouteBSCUSDTToONEUSD` | ✅ | — |
+| X1 | BSC USDT → ONEUSD | Swaps to ONEUSD automatically on arrival on the ONE chain | `BSC_USDT_TO_ONEUSD` | `RouteBSCUSDTToONEUSD` | ✅ | ✅ |
 | X2 | ONE → HyperCore | Deposits into a HyperCore spot account after arriving on HyperEVM (R3 with the deposit) | `ONE_TO_HYPERCORE` | `RouteOneToHyperCore` | ✅ | ✅ |
 | X2 | BSC → ONE → HyperEVM → HyperCore | R5 with the HyperCore deposit: one request on BSC ends in a HyperCore spot account | `BSC_TO_ONE_TO_HYPEREVM` + `hypercore: true` | `RouteBSCToOneToHyperEVM` + `Hypercore: true` | ✅ | ✅ |
 | X3 | Swap and bridge | Swaps on the ONE chain and bridges the result to BSC or HyperEVM | `SWAP_BRIDGE` | `RouteSwapBridge` | ✅ | ✅¹ |

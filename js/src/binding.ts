@@ -1,10 +1,10 @@
 import { getAddress } from 'ethers';
 import type { Ctx } from './ctx.js';
-import { CORE_SELECTOR, EXACT_INPUT_SINGLE_SELECTOR, FORWARD_SELECTOR, decodeX3Call, v3RouterIface } from './encoding.js';
+import { CL_EXACT_INPUT_SINGLE_SELECTOR, CORE_SELECTOR, EXACT_INPUT_SINGLE_SELECTOR, FORWARD_SELECTOR, clRouterIface, decodeX3Call, exactInputSelector, v3RouterIface } from './encoding.js';
 import { LimitViolationError, NetworkMismatchError } from './errors.js';
 import { decodeForward } from './handle.js';
-import { NATIVE_TOKEN } from './networks.js';
-import type { ChainKey } from './networks-types.js';
+import { NATIVE_TOKEN, dexOf, dexPath } from './networks.js';
+import type { ChainKey, DexKind } from './networks-types.js';
 import { bridgeI, sbrI, specFor } from './quote.js';
 import type { Quote } from './types.js';
 
@@ -107,16 +107,27 @@ export function assertQuoteBelongs(ctx: Ctx, q: Quote): void {
       if (!same(innerTarget, he) || ('0x' + f.inner.slice(42, 50)).toLowerCase() !== CORE_SELECTOR) cfgMismatch('extraData.inner.target(HyperEVM ONE)', he, innerTarget);
     }
   } else if (spec.kind === 'x1') {
-    const v3 = requireCfg<string>('chains.one.swap.v3SwapRouter', target || '(empty)');
-    if (!same(target, v3) || sel !== EXACT_INPUT_SINGLE_SELECTOR) return cfgMismatch('extraData.target(V3 router)', v3, target || '(empty)');
-    const sw = v3RouterIface.decodeFunctionData('exactInputSingle', '0x' + ed.slice(42))[0];
+    // this client's DEX decides which swap contracts the quote may target (an invalid dex value is a configuration mismatch)
+    let dex: DexKind;
+    try { dex = dexOf(ctx.net); } catch (e) { throw new NetworkMismatchError('chains.one.swap.dex', (e as Error).message, target || '(empty)'); }
+    const router = requireCfg<string>(`chains.${dexPath(dex, 'one.swap.v3SwapRouter')}`, target || '(empty)');
+    const want = exactInputSelector(dex);
+    if (sel !== want && (sel === EXACT_INPUT_SINGLE_SELECTOR || sel === CL_EXACT_INPUT_SINGLE_SELECTOR)) return cfgMismatch(`extraData.selector(dex ${dex})`, want, sel);
+    if (!same(target, router) || sel !== want) return cfgMismatch(`extraData.target(${dex === 'cl' ? 'Slipstream CL' : 'V3'} router)`, router, target || '(empty)');
+    let sw;
+    try { sw = (dex === 'cl' ? clRouterIface : v3RouterIface).decodeFunctionData('exactInputSingle', '0x' + ed.slice(42))[0]; } catch { return tamper('x1 extraData'); }
     const usdtx = requireCfg<string>('chains.one.tokens.USDTx.address', sw[0]);
     if (!same(sw[0], usdtx)) cfgMismatch('x1.tokenIn(USDTx)', usdtx, sw[0]);
     if (!same(q.details.hop1ToToken, usdtx)) cfgMismatch('details.hop1ToToken(USDTx)', usdtx, q.details.hop1ToToken);
     const oneusd = requireCfg<string>('chains.one.tokens.ONEUSD.address', sw[1]);
     if (!same(sw[1], oneusd)) cfgMismatch('x1.tokenOut(ONEUSD)', oneusd, sw[1]);
-    const poolFee = requireCfg<number>('chains.one.swap.x1Pool.fee', Number(sw[2]));
-    if (Number(sw[2]) !== poolFee) cfgMismatch('x1.fee', poolFee, Number(sw[2]));
+    if (dex === 'cl') {
+      const ts = requireCfg<number>('chains.one.swap.cl.x1Pool.tickSpacing', Number(sw[2]));
+      if (Number(sw[2]) !== ts) cfgMismatch('x1.tickSpacing', ts, Number(sw[2]));
+    } else {
+      const poolFee = requireCfg<number>('chains.one.swap.x1Pool.fee', Number(sw[2]));
+      if (Number(sw[2]) !== poolFee) cfgMismatch('x1.fee', poolFee, Number(sw[2]));
+    }
     if (!same(sw[3], recDest)) return tamper('x1 swap recipient');
   } else if (spec.core) {
     const he = requireCfg<string>('chains.hyperevm.tokens.ONE.address', target || '(empty)');

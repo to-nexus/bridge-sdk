@@ -214,7 +214,12 @@ export interface ScanState {
 }
 
 /** Decoded X1 `exactInputSingle` call, stored in the handle (all numbers as decimal strings). */
-export interface X1Expect { router: string; tokenIn: string; tokenOut: string; fee: number; recipient: string; deadline: string; amountIn: string; amountOutMinimum: string }
+export interface X1Expect {
+  router: string; tokenIn: string; tokenOut: string; fee: number; recipient: string; deadline: string; amountIn: string; amountOutMinimum: string;
+  /** set ('cl') for a Slipstream CL call only, together with tickSpacing (fee is then 0); absent for V3 so V3 handles keep their shape */
+  dex?: 'cl';
+  tickSpacing?: number;
+}
 /** Decoded X2 `transferToCoreFor` call, stored in the handle. `encodedAmount` is the amount the extraData asks for (the committed amount). */
 export interface X2Expect { token: string; coreRecipient: string; encodedAmount: string }
 

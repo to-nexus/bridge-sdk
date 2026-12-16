@@ -37,7 +37,7 @@ Ask which language the project uses if it is not obvious from the codebase.
 | ONE token on BSC → HyperCore spot account in one request (BSC → ONE → HyperEVM → HyperCore) | X2 on R5 | `Route.BSC_TO_ONE_TO_HYPEREVM` + `hypercore: true` | `RouteBSCToOneToHyperEVM` + `Hypercore: true` | `recipients.onHub`, optional `recipients.core`, `hop2FeeBuffer` |
 | Swap on the ONE chain, then bridge | X3 | `Route.SWAP_BRIDGE` | `RouteSwapBridge` | `x3: { tokenIn, tokenOut, poolFee, toChain }`, optional `swap` |
 
-- X1 is not open on testnet. A route that is not open is refused before signing (`AddressNotConfiguredError` / `PreflightError`); say so instead of working around it.
+- X1 is open on mainnet (Uniswap V3) and testnet (Slipstream CL, chosen by `swap.dex`; the SDK encodes the right router, selector and pool key). A route that is not open is refused before signing (`AddressNotConfiguredError` / `PreflightError`); say so instead of working around it.
 - `recipients.core` (the HyperCore account) defaults to `recipient`. If the HyperCore deposit fails, the ONE token stays on HyperEVM (`DELIVERED_FALLBACK`); a successful one ends in `CORE_DEPOSIT_SUBMITTED`.
 - For X3, read token addresses from the built-in settings: `getNetwork('mainnet').chains.one.tokens.ONEUSD.address` (JS), `Client.Network()` (Go). `tokenIn: 'native'` (JS) or `X3Request.NativeIn` (Go) swaps native ONE.
 - **`amount` (wei)**: the delivered amount for R1–R4, the **minimum** final delivered amount for R5/R6, the USDT amount sent for X1, the swap input for X3. Use `parseUnits('10')` (JS) / `bridgesdk.ParseUnits("10", 18)` (Go). All bridge tokens have 18 decimals.

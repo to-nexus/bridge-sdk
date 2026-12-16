@@ -21,7 +21,7 @@ BSC · ONE · HyperEVM 사이에서 ONE 과 USDT 를 옮기는 **ONE 브리지 S
 | R4 | HyperEVM → ONE | HyperEVM 의 ONE 토큰 → 네이티브 ONE | `HYPEREVM_TO_ONE` | `RouteHyperEVMToOne` | ✅ | ✅ |
 | R5 | BSC → ONE → HyperEVM | 한 번의 요청으로 두 홉 이동 (멀티홉) | `BSC_TO_ONE_TO_HYPEREVM` | `RouteBSCToOneToHyperEVM` | ✅ | ✅ |
 | R6 | HyperEVM → ONE → BSC | 한 번의 요청으로 두 홉 이동 (멀티홉) | `HYPEREVM_TO_ONE_TO_BSC` | `RouteHyperEVMToOneToBSC` | ✅ | ✅ |
-| X1 | BSC USDT → ONEUSD | 도착 후 ONE 체인에서 ONEUSD 로 자동 스왑 | `BSC_USDT_TO_ONEUSD` | `RouteBSCUSDTToONEUSD` | ✅ | — |
+| X1 | BSC USDT → ONEUSD | 도착 후 ONE 체인에서 ONEUSD 로 자동 스왑 | `BSC_USDT_TO_ONEUSD` | `RouteBSCUSDTToONEUSD` | ✅ | ✅ |
 | X2 | ONE → HyperCore | HyperEVM 도착 후 HyperCore 스팟 계정으로 입금 (R3 + 입금) | `ONE_TO_HYPERCORE` | `RouteOneToHyperCore` | ✅ | ✅ |
 | X2 | BSC → ONE → HyperEVM → HyperCore | R5 + HyperCore 입금: BSC 에서 요청 한 번으로 HyperCore 스팟 계정까지 | `BSC_TO_ONE_TO_HYPEREVM` + `hypercore: true` | `RouteBSCToOneToHyperEVM` + `Hypercore: true` | ✅ | ✅ |
 | X3 | 스왑 후 브리지 | ONE 체인에서 스왑한 토큰을 BSC / HyperEVM 으로 전송 | `SWAP_BRIDGE` | `RouteSwapBridge` | ✅ | ✅¹ |
